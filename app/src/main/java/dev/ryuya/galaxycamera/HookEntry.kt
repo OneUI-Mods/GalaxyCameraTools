@@ -44,7 +44,7 @@ class HookEntry : XposedModule() {
                     if (attached || call.hasThrowable() || name != context.packageName) return
                     attached = true
                     firstUnlock.run(context) {
-                        DexSymbols.whenPrepared(context) {
+                        DexSymbols.whenPrepared(context, requireProof = !reviewedFirmware()) {
                             runCatching { install(context, loader) }
                                 .onFailure { ModernHook.log("Host feature unavailable: $it") }
                         }
@@ -99,8 +99,10 @@ class HookEntry : XposedModule() {
         val current = HostRuntime(context, loader)
         runtime = current
         try {
+            val reviewed = reviewedFirmware()
+            val name = context.packageName
             if (Build.VERSION.SDK_INT != 37 || Build.MODEL != "SM-S948Q" ||
-                Build.DISPLAY != "CP2A.260605.016.S948QOPU1BZI9"
+                (!reviewed && (name !in DexKitConfig.HOSTS || !DexSymbols.provenTarget(loader)))
             ) {
                 current.report("UNSUPPORTED: device / firmware")
                 return false
@@ -109,7 +111,6 @@ class HookEntry : XposedModule() {
                 current.ready()
                 return false
             }
-            val name = context.packageName
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
                 name == ConfigProvider.CAMERA &&
@@ -134,4 +135,7 @@ class HookEntry : XposedModule() {
             throw error
         }
     }
+
+    private fun reviewedFirmware(): Boolean = Build.DISPLAY == "CP2A.260605.016.S948QOPU1BZI9" ||
+        Build.DISPLAY == "CP2A.260605.016.S948QOPU1BZJC"
 }

@@ -65,14 +65,14 @@ object DexSymbols {
     }
 
     /** Unknown host versions wait for proof without blocking the application's main thread. */
-    fun whenPrepared(context: Context, action: () -> Unit) {
+    fun whenPrepared(context: Context, requireProof: Boolean = false, action: () -> Unit) {
         configure(context)
         if (context.packageName !in DexKitConfig.HOSTS) {
             action()
             return
         }
         synchronized(waiting) {
-            if (!prepared && !reviewedHost) {
+            if (!prepared && (requireProof || !reviewedHost)) {
                 waiting += action
                 return
             }
