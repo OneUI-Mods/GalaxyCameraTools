@@ -80,9 +80,9 @@ object DexSymbols {
         action()
     }
 
-    fun canInstallNow(context: Context): Boolean {
-        configure(context)
-        return prepared || reviewedHost
+    fun cancelPendingPreparation() {
+        detachObserver()
+        synchronized(waiting) { waiting.clear() }
     }
 
     /**

@@ -70,7 +70,7 @@ class HookEntry : XposedModule() {
                 current.finishRetirement()
                 runtime = null
             }
-            DexSymbols.detachObserver()
+            DexSymbols.cancelPendingPreparation()
             reconnectState = null
             true
         }
@@ -83,14 +83,29 @@ class HookEntry : XposedModule() {
         onModuleLoaded(param)
         reconnectState = state
         check(MainThreadReload.run(main) {
-            if (context.packageName in DexKitConfig.HOSTS) {
-                check(DexSymbols.canInstallNow(context)) { "Camera discovery is still preparing" }
+            try {
+                DexSymbols.whenPrepared(context, requireProof = !reviewedFirmware()) {
+                    if (reconnectState !== state) return@whenPrepared
+                    try {
+                        if (install(context, loader)) {
+                            ModernHook.log(
+                                "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
+                                    "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
+                            )
+                        } else {
+                            ModernHook.log("Camera hot reload stopped: host contract is unavailable")
+                        }
+                    } catch (error: Throwable) {
+                        ModernHook.log("Camera hot reload could not install host features: $error")
+                    } finally {
+                        reconnectState = null
+                    }
+                }
+            } finally {
+                // The old runtime is already retired. Do not retain old hook handles while
+                // the new owner's discovery provider scans the APK.
+                param.oldHookHandles.forEach { it.unhook() }
             }
-            check(install(context, loader)) { "Camera host contract is unavailable" }
-            param.oldHookHandles.forEach { it.unhook() }
-            reconnectState = null
-            ModernHook.log("ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
-                "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}")
             true
         }) { "Camera host main thread was unavailable" }
     }
