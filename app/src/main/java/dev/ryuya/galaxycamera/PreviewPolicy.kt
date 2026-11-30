@@ -1,9 +1,34 @@
 package dev.ryuya.galaxycamera
 
+import android.util.Size
 import kotlin.jvm.JvmStatic
 
 /* A 60 Hz display is not evidence that the camera stream can deliver 60 fps. */
 object PreviewPolicy {
+    @JvmStatic
+    fun selectLightweightSize(
+        requested: Size,
+        streamSizes: Array<Size>,
+        hasNativeProfile: (Size) -> Boolean,
+        minimumFrameDuration: (Size) -> Long,
+    ): Size {
+        val requestedArea = requested.width.toLong() * requested.height
+        var best = requested
+        var bestArea = 0L
+        for (size in streamSizes) {
+            val area = size.width.toLong() * size.height
+            if (size.width > 1440 || size.height > 1440 ||
+                area !in (960L * 720)..(1440L * 1080) || area >= requestedArea ||
+                area <= bestArea ||
+                size.width.toLong() * requested.height != requested.width.toLong() * size.height ||
+                !hasNativeProfile(size) || minimumFrameDuration(size) !in 1L..16666667L
+            ) continue
+            best = size
+            bestArea = area
+        }
+        return best
+    }
+
     @JvmStatic
     fun eligible(
         enabled: Boolean,

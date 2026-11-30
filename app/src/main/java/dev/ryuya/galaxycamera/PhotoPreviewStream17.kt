@@ -13,6 +13,7 @@ import kotlin.math.log
 class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
     private val runtime: HostRuntime
     private val camera: CameraHooks17
+    private lateinit var nativeResolutions: Map<String, Any>
     private val selectedSizes = ConcurrentHashMap<Size, Size>()
 
     init {
@@ -24,6 +25,7 @@ class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
     fun install() {
         val surfaceManager = DexSymbols.findClass("vb.g", false, runtime.loader)
         val resolution = DexSymbols.findClass("l9.a2", false, runtime.loader)
+        nativeResolutions = requireNotNull(resolution.enumConstants).associateBy { (it as Enum<*>).name }
         ModernHook.deoptimize(
             Reflect.method(
                 surfaceManager,
@@ -62,18 +64,10 @@ class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
                                 Reflect.call(original!!, "d") as Int,
                             )
                         val selected = selectedSizes.computeIfAbsent(size, ::choose)
-                        if (selected != size) {
-                            runtime.guard.arm()
-                            call.setResult(
-                                Reflect.value(
-                                    resolution,
-                                    "RESOLUTION_" +
-                                        selected.width +
-                                        "X" +
-                                        selected.height,
-                                ),
-                            )
-                        }
+                        if (selected == size) return
+                        val profile = checkNotNull(nativeResolutions[resolutionName(selected)])
+                        runtime.guard.arm()
+                        call.setResult(profile)
                     } catch (unsupported: Exception) {
                         ModernHook.log("Photo preview profile: keeping native size")
                     }
@@ -127,28 +121,13 @@ class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
         if (outputs == null) return requested
         val sizes = outputs.getOutputSizes<SurfaceTexture?>(SurfaceTexture::class.java)
         if (sizes == null) return requested
-        var best = requested
-        var bestArea: Long = 0
-        for (size in sizes) {
-            val area: Long = size.getWidth().toLong() * size.getHeight()
-            if (
-                size.getWidth() > 1440 ||
-                    size.getHeight() > 1440 ||
-                    area > 1440L * 1080 ||
-                    area < 960L * 720 ||
-                    area >= requested.getWidth().toLong() * requested.getHeight() ||
-                    (size.getWidth().toLong() * requested.getHeight() !=
-                        requested.getWidth().toLong() * size.getHeight())
-            )
-                continue
-            val duration =
-                outputs.getOutputMinFrameDuration<SurfaceTexture?>(SurfaceTexture::class.java, size)
-            if (duration <= 0 || duration > 16666667L) continue
-            if (area > bestArea) {
-                best = size
-                bestArea = area
-            }
-        }
-        return best
+        return PreviewPolicy.selectLightweightSize(
+            requested,
+            sizes,
+            { resolutionName(it) in nativeResolutions },
+            { outputs.getOutputMinFrameDuration(SurfaceTexture::class.java, it) },
+        )
     }
+
+    private fun resolutionName(size: Size) = "RESOLUTION_${size.width}X${size.height}"
 }
