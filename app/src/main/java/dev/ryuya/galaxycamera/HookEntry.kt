@@ -31,6 +31,9 @@ class HookEntry : XposedModule() {
     override fun onPackageReady(p: PackageReadyParam) {
         val name = p.packageName
         if (!p.isFirstPackage || name != process) return
+        if (Build.VERSION.SDK_INT == 36 &&
+            (name != ConfigProvider.CAMERA || !Build.MANUFACTURER.equals("samsung", ignoreCase = true))
+        ) return
         val loader = p.classLoader
         ModernHook.findAndHookMethod(
             Application::class.java,
@@ -118,9 +121,12 @@ class HookEntry : XposedModule() {
             val name = context.packageName
             val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
-            if (Build.VERSION.SDK_INT != 37 || !Build.MANUFACTURER.equals("samsung", ignoreCase = true) ||
-                (!reviewed && !fullContract && !resumeContract)
-            ) {
+            val supported = when (Build.VERSION.SDK_INT) {
+                36 -> resumeContract
+                37 -> reviewed || fullContract || resumeContract
+                else -> false
+            }
+            if (!supported || !Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
                 current.report("UNSUPPORTED: device / firmware")
                 return false
             }
@@ -130,12 +136,12 @@ class HookEntry : XposedModule() {
             }
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
-                name == ConfigProvider.CAMERA &&
+                Build.VERSION.SDK_INT == 37 && name == ConfigProvider.CAMERA &&
                     ((reviewed && version == "17.0.00.43") || fullContract) ->
-                    CameraHooks17(current).install()
+                    CameraHooks17(current).install(resumeContract || (reviewed && version == "17.0.00.43"))
                 resumeContract -> {
                     val camera = loader.loadClass("com.sec.android.app.camera.Camera")
-                    CameraResumeReceivers17(current).install(camera)
+                    CameraResumeReceivers(current).install(camera)
                     current.report("LIMITED: camera startup optimization")
                 }
                 name == ConfigProvider.ASSISTANT &&

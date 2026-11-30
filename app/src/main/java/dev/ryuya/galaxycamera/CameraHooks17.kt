@@ -89,7 +89,7 @@ class CameraHooks17(runtime: HostRuntime) {
     }
 
     @Throws(Exception::class)
-    fun install() {
+    fun install(withResumeOptimization: Boolean) {
         val l = rt.loader
         val camera = DexSymbols.findClass("com.sec.android.app.camera.Camera", false, l)
         settingsKey = DexSymbols.findClass("l9.f0", false, l)
@@ -234,8 +234,10 @@ class CameraHooks17(runtime: HostRuntime) {
         CameraPanelLight17(rt).install()
         runCatching { CameraPauseAudio17(rt).install(camera) }
             .onFailure { ModernHook.log("CAMERA_PAUSE_VOICE_UNAVAILABLE ${it.javaClass.simpleName}") }
-        runCatching { CameraResumeReceivers17(rt).install(camera) }
-            .onFailure { ModernHook.log("CAMERA_RESUME_RECEIVERS_UNAVAILABLE ${it.javaClass.simpleName}") }
+        if (withResumeOptimization) {
+            runCatching { CameraResumeReceivers(rt).install(camera) }
+                .onFailure { ModernHook.log("CAMERA_RESUME_RECEIVERS_UNAVAILABLE ${it.javaClass.simpleName}") }
+        }
         rt.ready()
     }
 

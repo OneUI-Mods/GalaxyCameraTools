@@ -7,6 +7,8 @@ internal object DexKitConfig {
         get() = dev.ryuya.galaxycamera.BuildConfig.VERSION_CODE
 
     const val PROFILE_HASH = "587bc4d283aa5e846305d8a25da395f5c68650d83573c0136d540876cea939ae"
+    const val CAMERA_RESUME_PROOF = "P:cameraResumeObserver"
+    const val CAMERA_RESUME_CLASS = "C:w7.j"
     val FEATURE_PREFIXES = setOf<String>()
     val TARGETS =
         setOf(
@@ -524,7 +526,7 @@ internal object DexKitConfig {
         )
     val PROFILE_PACKAGES =
         mapOf(
-            36 to setOf("com.android.systemui"),
+            36 to setOf("com.sec.android.app.camera"),
             37 to
                 setOf(
                     "com.android.systemui",

@@ -1,3 +1,5 @@
 # Android 16
 
-この新アプリには、Android 16版Samsung Cameraの実機契約をまだ登録していません。SDK・アプリのversionが一致しなければカメラへの変更を停止します。Android 17のobfuscated class名をAndroid 16へ流用しません。Adaptive Bar、Capture Tools、One UI Home Tweaksの既存Android 16実装には変更していません。Android 16対応を追加する場合は別プロファイル・別試験記録として扱います。
+Android 16では純正カメラの起動最適化だけを利用できます。DexKitでライフサイクルのコールバック、2つの受信登録メソッドの呼び出し、純正カメラを指すフィールドの型を確認します。空のフィルターだけを省き、イベントを受信するフィルターは純正の登録を使います。判定が揃わない場合は純正カメラの動作を維持します。
+
+撮影、録画、Camera Assistant、Expert RAW、SystemUI、一般アプリのCamera2はAndroid 17で確認済みの契約を使います。

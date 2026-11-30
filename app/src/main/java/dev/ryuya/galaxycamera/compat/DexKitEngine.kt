@@ -11,7 +11,6 @@ import org.luckypray.dexkit.result.MethodData
 /** Semantic anchors plus shape and uniqueness; never select the first ambiguous result. */
 object DexKitEngine {
     fun explore(apk: File, profile: JSONObject): Map<String, String?> {
-        System.loadLibrary("dexkit")
         val exactApk =
             profile.getString("sha256") ==
                 File(apk.path).inputStream().use { stream ->
@@ -24,8 +23,7 @@ object DexKitEngine {
                     }
                     digest.digest().joinToString("") { "%02x".format(it) }
                 }
-        return DexKitBridge.create(apk.path).use { bridge ->
-            bridge.setThreadNum(2)
+        return inspectApk(apk) { bridge ->
             val output = linkedMapOf<String, String?>()
             val seeds = profile.getJSONArray("classes")
             val namedClasses = if (exactApk) emptyMap() else {
@@ -232,22 +230,69 @@ object DexKitEngine {
                 }
             }
             if (profile.getString("package") == "com.sec.android.app.camera") {
-                cameraResumeObserver(bridge)?.let { output["C:w7.j"] = it }
+                cameraResumeObserver(bridge)?.let { observer ->
+                    output[DexKitConfig.CAMERA_RESUME_CLASS] = observer
+                    output[DexKitConfig.CAMERA_RESUME_PROOF] = observer
+                }
             }
             output
         }
     }
 
+    /** Android 16 uses two separate registration helpers from its lifecycle callback. */
+    fun exploreCameraStartup(apk: File): Map<String, String?> =
+        inspectApk(apk) { bridge ->
+            val shutdownAnchors = listOf("registerShutdownReceiver", "android.intent.action.SCREEN_OFF")
+            val observers = bridge.findMethod { matcher { usingStrings(shutdownAnchors) } }
+                .mapNotNull { shutdown ->
+                    val owner = shutdown.declaredClass ?: return@mapNotNull null
+                    if (!instanceVoid(shutdown, emptyList()) ||
+                        !shutdown.usingStrings.containsAll(shutdownAnchors) ||
+                        !hasCameraOwner(owner)
+                    ) return@mapNotNull null
+                    val foreground = owner.methods.singleOrNull {
+                        instanceVoid(it, emptyList()) &&
+                            it.usingStrings.containsAll(listOf(
+                                "registerForegroundLifetimeReceiver",
+                                "android.intent.action.ACTION_SHUTDOWN",
+                            ))
+                    } ?: return@mapNotNull null
+                    val resume = owner.methods.singleOrNull(::isLifecycleResume) ?: return@mapNotNull null
+                    val calls = resume.invokes.map { it.descriptor }
+                    owner.name.takeIf { shutdown.descriptor in calls && foreground.descriptor in calls }
+                }
+            val observer = observers.singleOrNull() ?: return@inspectApk emptyMap()
+            mapOf(
+                DexKitConfig.CAMERA_RESUME_CLASS to observer,
+                DexKitConfig.CAMERA_RESUME_PROOF to observer,
+            )
+        }
+
+    private inline fun <T> inspectApk(apk: File, scan: (DexKitBridge) -> T): T {
+        System.loadLibrary("dexkit")
+        return DexKitBridge.create(apk.path).use { bridge ->
+            bridge.setThreadNum(2)
+            scan(bridge)
+        }
+    }
+
+    private fun instanceVoid(method: MethodData, parameters: List<String>): Boolean =
+        method.paramTypeNames == parameters && method.returnTypeName == "void" &&
+            !Modifier.isStatic(method.modifiers)
+
+    private fun isLifecycleResume(method: MethodData): Boolean =
+        method.name == "onResume" && instanceVoid(method, listOf("androidx.lifecycle.LifecycleOwner"))
+
+    private fun hasCameraOwner(owner: ClassData?): Boolean =
+        owner?.fields?.count {
+            it.typeName == "com.sec.android.app.camera.Camera" && !Modifier.isStatic(it.modifiers)
+        } == 1
+
     private fun cameraResumeObserver(bridge: DexKitBridge): String? {
         val anchors = listOf("registerShutdownReceiver", "registerForegroundLifetimeReceiver", "registerReceivers done")
         return bridge.findMethod { matcher { usingStrings(anchors) } }.filter { method ->
-            method.name == "onResume" &&
-                method.paramTypeNames == listOf("androidx.lifecycle.LifecycleOwner") &&
-                method.returnTypeName == "void" && !Modifier.isStatic(method.modifiers) &&
-                method.usingStrings.containsAll(anchors) &&
-                method.declaredClass?.fields?.count {
-                    it.typeName == "com.sec.android.app.camera.Camera" && !Modifier.isStatic(it.modifiers)
-                } == 1
+            isLifecycleResume(method) && method.usingStrings.containsAll(anchors) &&
+                hasCameraOwner(method.declaredClass)
         }.singleOrNull()?.declaredClassName
     }
 

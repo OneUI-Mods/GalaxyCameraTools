@@ -94,8 +94,12 @@ object DexSymbols {
         return data.isNotEmpty() && data.values.all { it != null }
     }
 
-    fun provesCameraResumeObserver(loader: ClassLoader): Boolean =
-        prepared && group(loader)?.bindings?.get("C:w7.j") != null
+    fun provesCameraResumeObserver(loader: ClassLoader): Boolean {
+        if (!prepared) return false
+        val bindings = group(loader)?.bindings ?: return false
+        val proof = bindings[DexKitConfig.CAMERA_RESUME_PROOF] ?: return false
+        return bindings[DexKitConfig.CAMERA_RESUME_CLASS] == proof
+    }
 
     private val owners = WeakHashMap<ClassLoader, Pair<Long, Group?>>()
 
@@ -146,7 +150,8 @@ object DexSymbols {
                         Group(
                             paths,
                             values.filterKeys {
-                                it.startsWith("C:") || it.startsWith("M:") || it.startsWith("F:")
+                                it == DexKitConfig.CAMERA_RESUME_PROOF ||
+                                    it.startsWith("C:") || it.startsWith("M:") || it.startsWith("F:")
                             },
                         )
                     }

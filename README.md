@@ -1,6 +1,6 @@
 # Galaxy Camera Tools
 
-インストールにはAndroid 17（API 37）以降が必要です。
+Android 16では対応する純正カメラの起動最適化を利用できます。撮影・録画などの拡張機能はAndroid 17向けです。
 
 [日本語](README.md) · [English](README.en.md)
 

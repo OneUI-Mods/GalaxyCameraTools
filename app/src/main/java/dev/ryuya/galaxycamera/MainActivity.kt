@@ -2,6 +2,7 @@ package dev.ryuya.galaxycamera
 
 import android.content.Intent
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ import kotlin.math.round
 class MainActivity : AppCompatActivity() {
     private var tabs: SettingsTabs? = null
     private val switches: MutableMap<String?, MaterialSwitch?> = HashMap<String?, MaterialSwitch?>()
+    private val startupOnly = Build.VERSION.SDK_INT == 36
     private var status: MaterialTextView? = null
     private var binding: Boolean = false
     private val observer: ContentObserver =
@@ -59,53 +61,7 @@ class MainActivity : AppCompatActivity() {
         toolbar.setTitle(R.string.app_name)
         root.addView(toolbar, LayoutParams(-1, dp(64)))
         tabs = SettingsTabs(this, root, saved)
-        val camera = tabs!!.page(R.string.tab_camera)
-        section(camera, R.string.photo_section)
-        toggle(camera, ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary)
-        toggle(
-            camera,
-            ConfigProvider.LIGHT_PREVIEW,
-            R.string.light_preview_title,
-            R.string.light_preview_summary,
-        )
-        section(camera, R.string.lens_motion_section)
-        toggle(
-            camera,
-            ConfigProvider.LENS_MOTION,
-            R.string.lens_motion_title,
-            R.string.lens_motion_summary,
-        )
-        section(camera, R.string.video_section)
-        toggle(camera, ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary)
-        text(
-            camera,
-            R.string.video_limits,
-            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
-        )
-        section(camera, R.string.light_section)
-        toggle(camera, ConfigProvider.LIGHT, R.string.light_title, R.string.light_summary)
-        toggle(camera, ConfigProvider.FOCUS, R.string.focus_title, R.string.focus_summary)
-        toggle(
-            camera,
-            ConfigProvider.PANEL_LIGHT,
-            R.string.panel_light_title,
-            R.string.panel_light_summary,
-        )
-        text(
-            camera,
-            R.string.apply_hint,
-            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
-        )
-        val raw = tabs!!.page(R.string.tab_raw)
-        section(raw, R.string.raw_section)
-        toggle(raw, ConfigProvider.ANIMATION, R.string.raw_title, R.string.raw_summary)
-        text(
-            raw,
-            R.string.raw_hint,
-            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
-        )
-        val camera2 = tabs!!.page(R.string.tab_camera2)
-        toggle(camera2, ConfigProvider.CAMERA2, R.string.camera2_title, R.string.camera2_summary)
+        if (!startupOnly) addCameraSettings()
         val info = tabs!!.page(R.string.tab_info)
         val requirements = card(info)
         text(
@@ -115,12 +71,12 @@ class MainActivity : AppCompatActivity() {
         )
         text(
             requirements,
-            R.string.setup_summary,
+            if (startupOnly) R.string.setup_camera_startup else R.string.setup_summary,
             com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
         )
         text(
             requirements,
-            R.string.support_summary,
+            if (startupOnly) R.string.support_camera_startup else R.string.support_summary,
             com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
         )
         val state = card(info)
@@ -174,6 +130,56 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
     }
 
+    private fun addCameraSettings() {
+        val camera = tabs!!.page(R.string.tab_camera)
+        section(camera, R.string.photo_section)
+        toggle(camera, ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary)
+        toggle(
+            camera,
+            ConfigProvider.LIGHT_PREVIEW,
+            R.string.light_preview_title,
+            R.string.light_preview_summary,
+        )
+        section(camera, R.string.lens_motion_section)
+        toggle(
+            camera,
+            ConfigProvider.LENS_MOTION,
+            R.string.lens_motion_title,
+            R.string.lens_motion_summary,
+        )
+        section(camera, R.string.video_section)
+        toggle(camera, ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary)
+        text(
+            camera,
+            R.string.video_limits,
+            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
+        )
+        section(camera, R.string.light_section)
+        toggle(camera, ConfigProvider.LIGHT, R.string.light_title, R.string.light_summary)
+        toggle(camera, ConfigProvider.FOCUS, R.string.focus_title, R.string.focus_summary)
+        toggle(
+            camera,
+            ConfigProvider.PANEL_LIGHT,
+            R.string.panel_light_title,
+            R.string.panel_light_summary,
+        )
+        text(
+            camera,
+            R.string.apply_hint,
+            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
+        )
+        val raw = tabs!!.page(R.string.tab_raw)
+        section(raw, R.string.raw_section)
+        toggle(raw, ConfigProvider.ANIMATION, R.string.raw_title, R.string.raw_summary)
+        text(
+            raw,
+            R.string.raw_hint,
+            com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
+        )
+        val camera2 = tabs!!.page(R.string.tab_camera2)
+        toggle(camera2, ConfigProvider.CAMERA2, R.string.camera2_title, R.string.camera2_summary)
+    }
+
     override fun onResume() {
         super.onResume()
         getContentResolver().registerContentObserver(ConfigProvider.URI!!, true, observer)
@@ -198,12 +204,9 @@ class MainActivity : AppCompatActivity() {
         for (entry in switches.entries) entry.value!!.setChecked(b.getBoolean(entry.key, false))
         binding = false
         val s = StringBuilder()
-        for (host in
-            arrayOf<String?>(
-                ConfigProvider.CAMERA,
-                ConfigProvider.ASSISTANT,
-                ConfigProvider.EXPERT,
-            )) {
+        val hosts = if (startupOnly) listOf(ConfigProvider.CAMERA)
+            else listOf(ConfigProvider.CAMERA, ConfigProvider.ASSISTANT, ConfigProvider.EXPERT)
+        for (host in hosts) {
             val label: String? =
                 if (host == ConfigProvider.CAMERA) getString(R.string.tab_camera)
                 else if (host == ConfigProvider.ASSISTANT) "Camera Assistant" else "Expert RAW"

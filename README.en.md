@@ -1,6 +1,6 @@
 # Galaxy Camera Tools
 
-Installation requires Android 17 (API 37) or later.
+Android 16 supports startup optimization for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
 
 [日本語](README.md) · English
 
