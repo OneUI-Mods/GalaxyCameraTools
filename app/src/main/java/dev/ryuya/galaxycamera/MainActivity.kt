@@ -32,7 +32,7 @@ import kotlin.math.round
 class MainActivity : AppCompatActivity() {
     private var tabs: SettingsTabs? = null
     private val switches: MutableMap<String?, MaterialSwitch?> = HashMap<String?, MaterialSwitch?>()
-    private val startupOnly = Build.VERSION.SDK_INT == 36
+    private val startupOnly = Build.VERSION.SDK_INT in 35..36
     private var status: MaterialTextView? = null
     private var binding: Boolean = false
     private val observer: ContentObserver =

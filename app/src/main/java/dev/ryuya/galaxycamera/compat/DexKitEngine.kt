@@ -239,7 +239,7 @@ object DexKitEngine {
         }
     }
 
-    /** Android 16 uses two separate registration helpers from its lifecycle callback. */
+    /** Android 15 and 16 use two separate registration helpers from its lifecycle callback. */
     fun exploreCameraStartup(apk: File): Map<String, String?> =
         inspectApk(apk) { bridge ->
             val shutdownAnchors = listOf("registerShutdownReceiver", "android.intent.action.SCREEN_OFF")

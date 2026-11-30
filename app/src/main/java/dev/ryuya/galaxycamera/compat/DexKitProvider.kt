@@ -71,7 +71,7 @@ class DexKitProvider : ContentProvider() {
                     val result =
                         store.readOrExplore(generation) {
                             discoveryStarts.incrementAndGet()
-                            if (Build.VERSION.SDK_INT == 36) {
+                            if (Build.VERSION.SDK_INT in 35..36) {
                                 return@readOrExplore DexKitEngine.exploreCameraStartup(files.first())
                             }
                             val profiles = catalog().getJSONArray("profiles")

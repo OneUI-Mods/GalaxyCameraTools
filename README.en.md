@@ -1,6 +1,6 @@
 # Galaxy Camera Tools
 
-Android 16 supports startup optimization for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
+Android 15 / One UI 7 and Android 16 / One UI 8 supports startup optimization for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
 
 [日本語](README.md) · English
 

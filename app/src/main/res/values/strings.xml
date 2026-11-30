@@ -29,7 +29,7 @@
   <string name="setup_title">Module setup</string>
   <string name="setup_summary">Enable this module in Vector for Camera, Camera Assistant and Expert RAW. Add SystemUI for the Quick Panel light. For additional Camera2 lenses, also select each camera app you use. Force-stop and reopen the affected apps after installing or updating. Reload SystemUI after its first activation or module update.</string>
   <string name="support_summary">On Android 17, features are available when the relevant Samsung classes, methods and fields match. Galaxy S26 Ultra was tested with Camera 17.0.00.43, Camera Assistant 5.0.00.7 and Expert RAW 6.0.02.8. Requires an API 102 compatible framework.</string>
-  <string name="support_camera_startup">On Android 16, compatible Samsung Camera builds can skip empty broadcast receiver registrations at startup. Photo and video options require Android 17.</string>
+  <string name="support_camera_startup">On Android 15 and 16, compatible Samsung Camera builds can skip empty broadcast receiver registrations at startup. Photo and video options require Android 17.</string>
   <string name="setup_camera_startup">Enable Galaxy Camera Tools for Samsung Camera in Vector with API 102 support. Reopen Camera to apply the startup optimization.</string>
   <string name="status_title">Module status</string>
   <string name="not_loaded">Not loaded yet. Open the corresponding app after enabling the module.</string>

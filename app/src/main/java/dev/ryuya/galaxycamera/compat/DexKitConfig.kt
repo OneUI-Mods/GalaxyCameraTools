@@ -526,6 +526,7 @@ internal object DexKitConfig {
         )
     val PROFILE_PACKAGES =
         mapOf(
+            35 to setOf("com.sec.android.app.camera"),
             36 to setOf("com.sec.android.app.camera"),
             37 to
                 setOf(

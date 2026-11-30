@@ -29,7 +29,7 @@
   <string name="setup_title">模組設定</string>
   <string name="setup_summary">在Vector中選擇相機、Camera Assistant和Expert RAW。快捷面板手電筒還需選擇SystemUI。Camera2附加鏡頭需逐一加入使用的相機應用程式。安裝或更新後，強制停止並重新開啟目標應用程式。首次啟用SystemUI功能及模組更新後，需重新載入SystemUI。</string>
   <string name="support_summary">在 Android 17 上，三星應用程式的相關類別、方法及欄位相符時，即可使用對應功能。已在 Galaxy S26 Ultra 上驗證相機 17.0.00.43、Camera Assistant 5.0.00.7 及 Expert RAW 6.0.02.8。需要相容於 API 102 的框架。</string>
-  <string name="support_camera_startup">在 Android 16 上，相容的三星相機會在啟動時略過空的廣播接收器註冊。拍照和錄影選項需要 Android 17。</string>
+  <string name="support_camera_startup">在 Android 15·16 上，相容的三星相機會在啟動時略過空的廣播接收器註冊。拍照和錄影選項需要 Android 17。</string>
   <string name="setup_camera_startup">在支援 API 102 的 Vector 中啟用 Galaxy Camera Tools，並將三星相機加入作用範圍。重新開啟相機後，啟動最佳化就會生效。</string>
   <string name="status_title">模組狀態</string>
   <string name="not_loaded">尚未載入。啟用模組後請開啟對應應用程式。</string>

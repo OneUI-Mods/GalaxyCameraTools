@@ -31,7 +31,7 @@ class HookEntry : XposedModule() {
     override fun onPackageReady(p: PackageReadyParam) {
         val name = p.packageName
         if (!p.isFirstPackage || name != process) return
-        if (Build.VERSION.SDK_INT == 36 &&
+        if (Build.VERSION.SDK_INT in 35..36 &&
             (name != ConfigProvider.CAMERA || !Build.MANUFACTURER.equals("samsung", ignoreCase = true))
         ) return
         val loader = p.classLoader
@@ -122,7 +122,7 @@ class HookEntry : XposedModule() {
             val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
             val supported = when (Build.VERSION.SDK_INT) {
-                36 -> resumeContract
+                35, 36 -> resumeContract
                 37 -> reviewed || fullContract || resumeContract
                 else -> false
             }

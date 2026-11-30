@@ -22,6 +22,13 @@ internal class CameraResumeReceivers(private val runtime: HostRuntime) {
             it.name == "onResume" && it.parameterTypes.singleOrNull()?.name == "androidx.lifecycle.LifecycleOwner" &&
                 it.returnType == Void.TYPE && !Modifier.isStatic(it.modifiers)
         }
+        val parameters = arrayOf(BroadcastReceiver::class.java, IntentFilter::class.java)
+        val wrapper = ContextWrapper::class.java
+        val registerReceiver = listOf(
+            wrapper.getDeclaredMethod("registerReceiver", *parameters),
+            wrapper.getDeclaredMethod("registerReceiver", *parameters, Int::class.javaPrimitiveType),
+        )
+        check(registerReceiver.all { it.returnType == Intent::class.java && !Modifier.isStatic(it.modifiers) })
         // The scope is the stock observer on the camera's main thread, never another caller.
         val registeringFor = ThreadLocal<Activity>()
         val registrations = ArrayList<ModernHook.Handle>(3)
@@ -43,12 +50,7 @@ internal class CameraResumeReceivers(private val runtime: HostRuntime) {
                     if (previous == null) registeringFor.remove() else registeringFor.set(previous)
                 }
             }
-            val parameters = arrayOf(BroadcastReceiver::class.java, IntentFilter::class.java)
-            val wrapper = ContextWrapper::class.java
-            for (method in listOf(
-                wrapper.getDeclaredMethod("registerReceiver", *parameters),
-                wrapper.getDeclaredMethod("registerReceiver", *parameters, Int::class.javaPrimitiveType),
-            )) {
+            for (method in registerReceiver) {
                 registrations += ModernHook.aroundMethod(method) { chain ->
                     val activity = registeringFor.get()
                     val filter = chain.args[1] as? IntentFilter
