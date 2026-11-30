@@ -94,6 +94,9 @@ object DexSymbols {
         return data.isNotEmpty() && data.values.all { it != null }
     }
 
+    fun provesCameraResumeObserver(loader: ClassLoader): Boolean =
+        prepared && group(loader)?.bindings?.get("C:w7.j") != null
+
     private val owners = WeakHashMap<ClassLoader, Pair<Long, Group?>>()
 
     fun configure(context: Context) {

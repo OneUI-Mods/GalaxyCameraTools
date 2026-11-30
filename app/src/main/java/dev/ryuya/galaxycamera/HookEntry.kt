@@ -101,8 +101,10 @@ class HookEntry : XposedModule() {
         try {
             val reviewed = reviewedFirmware()
             val name = context.packageName
-            if (Build.VERSION.SDK_INT != 37 || Build.MODEL != "SM-S948Q" ||
-                (!reviewed && (name !in DexKitConfig.HOSTS || !DexSymbols.provenTarget(loader)))
+            val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
+            val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
+            if (Build.VERSION.SDK_INT != 37 || !Build.MANUFACTURER.equals("samsung", ignoreCase = true) ||
+                (!reviewed && !fullContract && !resumeContract)
             ) {
                 current.report("UNSUPPORTED: device / firmware")
                 return false
@@ -114,8 +116,13 @@ class HookEntry : XposedModule() {
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
                 name == ConfigProvider.CAMERA &&
-                    (version == "17.0.00.43" || DexSymbols.provenTarget(loader)) ->
+                    ((reviewed && version == "17.0.00.43") || fullContract) ->
                     CameraHooks17(current).install()
+                resumeContract -> {
+                    val camera = loader.loadClass("com.sec.android.app.camera.Camera")
+                    CameraResumeReceivers17(current).install(camera)
+                    current.report("LIMITED: camera startup optimization")
+                }
                 name == ConfigProvider.ASSISTANT &&
                     (version == "5.0.00.7" || DexSymbols.provenTarget(loader)) ->
                     AssistantUi17(current).install()
@@ -136,6 +143,6 @@ class HookEntry : XposedModule() {
         }
     }
 
-    private fun reviewedFirmware(): Boolean = Build.DISPLAY == "CP2A.260605.016.S948QOPU1BZI9" ||
-        Build.DISPLAY == "CP2A.260605.016.S948QOPU1BZJC"
+    private fun reviewedFirmware(): Boolean =
+        Build.DISPLAY in setOf("CP2A.260605.016.S948QOPU1BZI9", "CP2A.260605.016.S948QOPU1BZJC")
 }

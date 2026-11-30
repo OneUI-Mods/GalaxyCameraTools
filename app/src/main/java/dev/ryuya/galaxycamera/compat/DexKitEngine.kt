@@ -231,8 +231,24 @@ object DexKitEngine {
                     output[key] = candidates.singleOrNull()?.name
                 }
             }
+            if (profile.getString("package") == "com.sec.android.app.camera") {
+                cameraResumeObserver(bridge)?.let { output["C:w7.j"] = it }
+            }
             output
         }
+    }
+
+    private fun cameraResumeObserver(bridge: DexKitBridge): String? {
+        val anchors = listOf("registerShutdownReceiver", "registerForegroundLifetimeReceiver", "registerReceivers done")
+        return bridge.findMethod { matcher { usingStrings(anchors) } }.filter { method ->
+            method.name == "onResume" &&
+                method.paramTypeNames == listOf("androidx.lifecycle.LifecycleOwner") &&
+                method.returnTypeName == "void" && !Modifier.isStatic(method.modifiers) &&
+                method.usingStrings.containsAll(anchors) &&
+                method.declaredClass?.fields?.count {
+                    it.typeName == "com.sec.android.app.camera.Camera" && !Modifier.isStatic(it.modifiers)
+                } == 1
+        }.singleOrNull()?.declaredClassName
     }
 
     private fun matchesNamedClass(seed: JSONObject, candidate: ClassData?): Boolean {

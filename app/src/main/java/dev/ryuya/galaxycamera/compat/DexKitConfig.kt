@@ -1,7 +1,7 @@
 package dev.ryuya.galaxycamera.compat
 
 internal object DexKitConfig {
-    const val SCHEMA = 2
+    const val SCHEMA = 3
     const val MODULE_ID = "dev.ryuya.galaxycamera"
     val MODULE_VERSION
         get() = dev.ryuya.galaxycamera.BuildConfig.VERSION_CODE

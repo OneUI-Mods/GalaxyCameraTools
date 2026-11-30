@@ -26,7 +26,7 @@ Hook initialization that needs settings or cached discovery results waits for th
 
 ## Requirements
 
-The initial experimental target is Galaxy S26 Ultra (SM-S948Q), Android 17 / One UI 9 BZI9, with Samsung Camera 17.0.00.43, Camera Assistant 5.0.00.7, and Expert RAW 6.0.02.8. A supported root environment and Vector with libxposed API 102 are required.
+On Galaxy devices running Android 17 / One UI 9, features require matching classes, method signatures and field types in their host. Camera startup optimization is checked independently. Galaxy S26 Ultra testing used Samsung Camera 17.0.00.43, Camera Assistant 5.0.00.7, and Expert RAW 6.0.02.8. A supported root environment and Vector with libxposed API 102 are required.
 
 Unverified capture paths are not applied to other devices, firmware, or target versions.
 

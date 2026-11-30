@@ -26,7 +26,7 @@ Samsung Camera・Camera Assistant・Expert RAWを拡張する、実験的なVect
 
 ## 対応環境
 
-初期実験版の対象はGalaxy S26 Ultra（SM-S948Q）、Android 17 / One UI 9 BZI9です。Samsung Camera 17.0.00.43、Camera Assistant 5.0.00.7、Expert RAW 6.0.02.8を対象にしています。対応するroot環境とlibxposed API 102対応Vectorが必要です。
+Android 17 / One UI 9のGalaxyで、対象アプリのクラス、メソッド、フィールドが一致した機能を有効にします。標準カメラ起動時の最適化は独立して照合します。Galaxy S26 Ultraの実機確認ではSamsung Camera 17.0.00.43、Camera Assistant 5.0.00.7、Expert RAW 6.0.02.8を使用しました。対応するroot環境とlibxposed API 102対応Vectorが必要です。
 
 別の端末・ファームウェア・対象アプリの版へ、未確認の撮影処理を適用しません。
 

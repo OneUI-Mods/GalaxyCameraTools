@@ -8,18 +8,23 @@ import android.content.IntentFilter
 import android.os.Looper
 import android.os.Trace
 import dev.ryuya.galaxycamera.compat.DexSymbols
+import java.lang.reflect.Modifier
 
 /** Removes empty registrations from Samsung Camera's foreground lifecycle observer. */
 internal class CameraResumeReceivers17(private val runtime: HostRuntime) {
     fun install(camera: Class<*>) {
         @Suppress("DEPRECATION")
         val version = runtime.context.packageManager.getPackageInfo(runtime.context.packageName, 0).versionName
-        if (version != "17.0.00.43") return
+        if (version != "17.0.00.43" && !DexSymbols.provesCameraResumeObserver(runtime.loader)) return
 
         val observer = DexSymbols.findClass("w7.j", false, runtime.loader)
-        val owner = observer.declaredFields.single { it.type == camera }.apply { isAccessible = true }
+        check(Activity::class.java.isAssignableFrom(camera))
+        val owner = observer.declaredFields.single {
+            it.type == camera && !Modifier.isStatic(it.modifiers)
+        }.apply { isAccessible = true }
         val resume = observer.declaredMethods.single {
-            it.name == "onResume" && it.parameterTypes.singleOrNull()?.name == "androidx.lifecycle.LifecycleOwner"
+            it.name == "onResume" && it.parameterTypes.singleOrNull()?.name == "androidx.lifecycle.LifecycleOwner" &&
+                it.returnType == Void.TYPE && !Modifier.isStatic(it.modifiers)
         }
         // The scope is the stock observer on the camera's main thread, never another caller.
         val registeringFor = ThreadLocal<Activity>()
