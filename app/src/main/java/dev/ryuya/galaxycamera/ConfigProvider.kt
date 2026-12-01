@@ -117,8 +117,10 @@ class ConfigProvider : ContentProvider() {
             )
                 throw SecurityException("UI only")
             val edit = prefs.edit()
-            for (key in ConfigProvider.KEYS!!) if (input.containsKey(key))
-                edit.putBoolean(key, input.getBoolean(key))
+            for (key in ConfigProvider.KEYS!!) {
+                if (input.containsKey(key) && (key != SHUTTER_MENU || who == BuildConfig.APPLICATION_ID))
+                    edit.putBoolean(key, input.getBoolean(key))
+            }
             edit.apply()
             getContext()!!.getContentResolver().notifyChange(ConfigProvider.URI!!, null)
         } else if ("reset" == method) {
@@ -139,7 +141,7 @@ class ConfigProvider : ContentProvider() {
                 .notifyChange(Uri.withAppendedPath(ConfigProvider.URI, "status"), null)
         } else require("get" == method) { "Unknown operation" }
         val result = Bundle()
-        for (key in ConfigProvider.KEYS!!) result.putBoolean(key, prefs.getBoolean(key, false))
+        for (key in ConfigProvider.KEYS!!) result.putBoolean(key, prefs.getBoolean(key, key == ConfigProvider.SHUTTER_MENU))
         result.putString("reset", prefs.getString("reset", ""))
         val status = getContext()!!.getSharedPreferences("status", 0)
         for (host in ConfigProvider.HOSTS!!) {
@@ -189,6 +191,7 @@ class ConfigProvider : ContentProvider() {
         const val CAMERA2: String = "camera2_extra_lenses"
         const val LENS_MOTION: String = "camera_lens_animation"
         const val LIGHT_PREVIEW: String = "light_photo_preview"
+        const val SHUTTER_MENU: String = "show_shutter_sound_menu"
         @JvmField
         val HOSTS: MutableSet<String?>? =
             Set.of<String?>(
@@ -209,6 +212,7 @@ class ConfigProvider : ContentProvider() {
                 ConfigProvider.CAMERA2,
                 ConfigProvider.LENS_MOTION,
                 ConfigProvider.LIGHT_PREVIEW,
+                ConfigProvider.SHUTTER_MENU,
             )
         @JvmField val URI: Uri? = Uri.parse("content://dev.ryuya.galaxycamera.config")
     }

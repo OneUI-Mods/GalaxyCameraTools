@@ -51,4 +51,6 @@
 <string name="light_preview_title">降低照片預覽負載</string>
 <string name="light_preview_summary">使用較低的受支援預覽解析度以降低繪製負載。重新開啟相機後生效。保留照片和影片的儲存解析度。</string>
 <string name="lens_motion_section">鏡頭切換</string>
+  <string name="shutter_menu_title">快門聲控制</string>
+  <string name="shutter_menu_summary">恢復原生開關，並在支援的相機版本取消強制播放。</string>
 </resources>

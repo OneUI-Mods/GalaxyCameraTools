@@ -9,6 +9,17 @@ internal object DexKitConfig {
     const val PROFILE_HASH = "587bc4d283aa5e846305d8a25da395f5c68650d83573c0136d540876cea939ae"
     const val CAMERA_RESUME_PROOF = "P:cameraResumeObserver"
     const val CAMERA_RESUME_CLASS = "C:w7.j"
+    const val SHUTTER_SOUND_FLAG = "SUPPORT_SHUTTER_SOUND_MENU"
+    const val SHUTTER_MENU_OWNER = "P:shutterMenuOwner"
+    const val SHUTTER_MENU_GETTER = "P:shutterMenuGetter"
+    const val SHUTTER_MENU_FLAG_TYPE = "P:shutterMenuFlagType"
+    const val SHUTTER_AUDIO_OWNER = "P:shutterAudioOwner"
+    const val FORCE_SHUTTER_OWNER = "P:forceShutterOwner"
+    const val FORCE_SHUTTER_GETTER = "P:forceShutterGetter"
+    const val FORCED_SHUTTER_SETTING = "csc_pref_camera_forced_shuttersound_key"
+    val SHUTTER_MENU_BINDINGS =
+        setOf(SHUTTER_MENU_OWNER, SHUTTER_MENU_GETTER, SHUTTER_MENU_FLAG_TYPE,
+            SHUTTER_AUDIO_OWNER, FORCE_SHUTTER_OWNER, FORCE_SHUTTER_GETTER)
     val FEATURE_PREFIXES = setOf<String>()
     val TARGETS =
         setOf(

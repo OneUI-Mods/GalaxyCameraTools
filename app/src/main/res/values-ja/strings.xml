@@ -51,4 +51,6 @@
 <string name="light_preview_title">写真プレビューを軽くする</string>
 <string name="light_preview_summary">対応する範囲でプレビューの解像度を下げ、描画の負荷を抑えます。カメラを開き直すと反映されます。保存する写真・動画の解像度は維持します。</string>
 <string name="lens_motion_section">レンズ切り替えの動き</string>
+  <string name="shutter_menu_title">シャッター音の地域制限・強制を解除</string>
+  <string name="shutter_menu_summary">純正スイッチを表示し、対応するカメラの強制再生を解除します。音のオン・オフはカメラ設定で選べます。</string>
 </resources>

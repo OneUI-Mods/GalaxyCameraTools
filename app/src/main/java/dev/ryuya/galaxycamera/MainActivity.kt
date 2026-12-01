@@ -61,7 +61,10 @@ class MainActivity : AppCompatActivity() {
         toolbar.setTitle(R.string.app_name)
         root.addView(toolbar, LayoutParams(-1, dp(64)))
         tabs = SettingsTabs(this, root, saved)
-        if (!startupOnly) addCameraSettings()
+        if (startupOnly) {
+            val camera = tabs!!.page(R.string.tab_camera)
+            addShutterSoundSetting(camera)
+        } else addCameraSettings()
         val info = tabs!!.page(R.string.tab_info)
         val requirements = card(info)
         text(
@@ -130,8 +133,13 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
     }
 
+    private fun addShutterSoundSetting(camera: LinearLayout) {
+        toggle(camera, ConfigProvider.SHUTTER_MENU, R.string.shutter_menu_title, R.string.shutter_menu_summary)
+    }
+
     private fun addCameraSettings() {
         val camera = tabs!!.page(R.string.tab_camera)
+        addShutterSoundSetting(camera)
         section(camera, R.string.photo_section)
         toggle(camera, ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary)
         toggle(

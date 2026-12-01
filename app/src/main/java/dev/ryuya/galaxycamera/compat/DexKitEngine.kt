@@ -10,6 +10,8 @@ import org.luckypray.dexkit.result.MethodData
 
 /** Semantic anchors plus shape and uniqueness; never select the first ambiguous result. */
 object DexKitEngine {
+    private const val ENUM_FIELD = 0x4000
+
     fun explore(apk: File, profile: JSONObject): Map<String, String?> {
         val exactApk =
             profile.getString("sha256") ==
@@ -230,6 +232,7 @@ object DexKitEngine {
                 }
             }
             if (profile.getString("package") == "com.sec.android.app.camera") {
+                output.putAll(shutterSoundMenu(bridge))
                 cameraResumeObserver(bridge)?.let { observer ->
                     output[DexKitConfig.CAMERA_RESUME_CLASS] = observer
                     output[DexKitConfig.CAMERA_RESUME_PROOF] = observer
@@ -261,12 +264,62 @@ object DexKitEngine {
                     val calls = resume.invokes.map { it.descriptor }
                     owner.name.takeIf { shutdown.descriptor in calls && foreground.descriptor in calls }
                 }
-            val observer = observers.singleOrNull() ?: return@inspectApk emptyMap()
-            mapOf(
-                DexKitConfig.CAMERA_RESUME_CLASS to observer,
-                DexKitConfig.CAMERA_RESUME_PROOF to observer,
-            )
+            shutterSoundMenu(bridge).toMutableMap().apply {
+                observers.singleOrNull()?.let { observer ->
+                    put(DexKitConfig.CAMERA_RESUME_CLASS, observer)
+                    put(DexKitConfig.CAMERA_RESUME_PROOF, observer)
+                }
+            }
         }
+
+    private fun shutterSoundMenu(bridge: DexKitBridge): Map<String, String?> {
+        val flag = bridge.findField { matcher { name(DexKitConfig.SHUTTER_SOUND_FLAG) } }
+            .singleOrNull {
+                Modifier.isStatic(it.modifiers) && it.declaredClassName == it.typeName &&
+                    it.accessFlags and ENUM_FIELD != 0
+            } ?: return emptyMap()
+        val settingReaders = bridge.findField { matcher { name("SHUTTER_SOUND") } }
+            .filter { Modifier.isStatic(it.modifiers) && it.declaredClassName == it.typeName }
+            .flatMap { it.readers }
+            .mapTo(HashSet()) { it.descriptor }
+        val readers = flag.readers.filter { it.descriptor in settingReaders }
+        val soundGate = readers.singleOrNull {
+            it.returnTypeName == "boolean" && it.paramTypeNames.isEmpty() && !Modifier.isStatic(it.modifiers) &&
+                "isPlaySoundAvailable : Sound option is turned off." in it.usingStrings
+        } ?: return emptyMap()
+        val getter = soundGate.invokes.filter {
+            Modifier.isStatic(it.modifiers) && it.returnTypeName == "boolean" && it.paramTypeNames == listOf(flag.typeName)
+        }.distinctBy { it.descriptor }.singleOrNull() ?: return emptyMap()
+        if (readers.none { reader ->
+                reader.descriptor != soundGate.descriptor &&
+                    reader.invokes.any { it.descriptor == getter.descriptor }
+            }) return emptyMap()
+        val settingsRead =
+            "Landroid/provider/Settings\$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I"
+        fun readsForceSetting(method: MethodData) =
+            DexKitConfig.FORCED_SHUTTER_SETTING in method.usingStrings &&
+                method.invokes.any { it.descriptor == settingsRead } &&
+                method.invokes.any { it.descriptor == getter.descriptor }
+
+        val forceCheck = bridge.findMethod { matcher { usingStrings(DexKitConfig.FORCED_SHUTTER_SETTING) } }
+            .singleOrNull {
+                Modifier.isStatic(it.modifiers) && it.returnTypeName == "boolean" &&
+                    it.paramTypeNames == listOf("android.content.Context") && readsForceSetting(it)
+            }
+        val resume = if (forceCheck == null) {
+            soundGate.declaredClass?.methods?.singleOrNull { isLifecycleResume(it) && readsForceSetting(it) }
+        } else null
+        return buildMap {
+            put(DexKitConfig.SHUTTER_MENU_OWNER, getter.declaredClassName)
+            put(DexKitConfig.SHUTTER_MENU_GETTER, getter.name)
+            put(DexKitConfig.SHUTTER_MENU_FLAG_TYPE, flag.typeName)
+            resume?.declaredClassName?.let { put(DexKitConfig.SHUTTER_AUDIO_OWNER, it) }
+            forceCheck?.let {
+                put(DexKitConfig.FORCE_SHUTTER_OWNER, it.declaredClassName)
+                put(DexKitConfig.FORCE_SHUTTER_GETTER, it.name)
+            }
+        }
+    }
 
     private inline fun <T> inspectApk(apk: File, scan: (DexKitBridge) -> T): T {
         System.loadLibrary("dexkit")

@@ -121,9 +121,10 @@ class HookEntry : XposedModule() {
             val name = context.packageName
             val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
+            val shutter = if (name == ConfigProvider.CAMERA) DexSymbols.shutterMenu(loader) else null
             val supported = when (Build.VERSION.SDK_INT) {
-                35, 36 -> resumeContract
-                37 -> reviewed || fullContract || resumeContract
+                35, 36 -> resumeContract || shutter != null
+                37 -> reviewed || fullContract || resumeContract || shutter != null
                 else -> false
             }
             if (!supported || !Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
@@ -134,6 +135,9 @@ class HookEntry : XposedModule() {
                 current.ready()
                 return false
             }
+            val shutterInstalled = shutter != null && runCatching {
+                CameraShutterSoundMenu.install(loader, shutter) { current.enabled(ConfigProvider.SHUTTER_MENU) }
+            }.onFailure { ModernHook.log("Shutter sound setting unavailable: " + it.javaClass.simpleName) }.isSuccess
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
                 Build.VERSION.SDK_INT == 37 && name == ConfigProvider.CAMERA &&
@@ -142,8 +146,10 @@ class HookEntry : XposedModule() {
                 resumeContract -> {
                     val camera = loader.loadClass("com.sec.android.app.camera.Camera")
                     CameraResumeReceivers(current).install(camera)
-                    current.report("LIMITED: camera startup optimization")
+                    current.report(if (shutterInstalled) "LIMITED: camera startup and shutter sound setting"
+                        else "LIMITED: camera startup optimization")
                 }
+                shutterInstalled -> current.report("LIMITED: shutter sound setting")
                 name == ConfigProvider.ASSISTANT &&
                     (version == "5.0.00.7" || DexSymbols.provenTarget(loader)) ->
                     AssistantUi17(current).install()

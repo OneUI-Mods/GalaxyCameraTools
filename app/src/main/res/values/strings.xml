@@ -51,4 +51,6 @@
 <string name="light_preview_title">Lighter photo preview</string>
 <string name="light_preview_summary">Uses a lower, supported preview resolution to reduce rendering load. Open the camera again to apply. Saved photo and video resolutions are unchanged.</string>
 <string name="lens_motion_section">Lens switching</string>
+  <string name="shutter_menu_title">Shutter sound controls</string>
+  <string name="shutter_menu_summary">Restores the stock switch and removes forced playback where supported. Choose the sound in Samsung Camera settings.</string>
 </resources>

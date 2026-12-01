@@ -2,6 +2,8 @@
 
 Android 15 / One UI 7 and Android 16 / One UI 8 supports startup optimization for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
 
+Compatible Samsung Camera builds can show the stock Shutter sound switch in Camera settings. On builds with a verified forced-sound check, this also removes forced playback. Tap the switch in Camera to choose whether the sound plays.
+
 [日本語](README.md) · English
 
 An experimental Vector module extending Samsung Camera, Camera Assistant, and Expert RAW. Features can be switched independently; settings are synchronized between the companion app and Camera Assistant.

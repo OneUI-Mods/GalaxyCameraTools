@@ -51,4 +51,6 @@
 <string name="light_preview_title">사진 미리보기 부하 줄이기</string>
 <string name="light_preview_summary">지원되는 미리보기 해상도를 낮춰 렌더링 부하를 줄입니다. 카메라를 다시 열면 적용됩니다. 저장 사진과 동영상의 해상도는 유지됩니다.</string>
 <string name="lens_motion_section">렌즈 전환</string>
+  <string name="shutter_menu_title">셔터 소리 제어</string>
+  <string name="shutter_menu_summary">카메라 설정의 스위치를 복원하고 지원되는 환경에서 강제 재생을 해제합니다.</string>
 </resources>

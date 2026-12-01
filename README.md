@@ -2,6 +2,8 @@
 
 Android 15 / One UI 7とAndroid 16 / One UI 8では対応する純正カメラの起動最適化を利用できます。撮影・録画などの拡張機能はAndroid 17向けです。
 
+対応する純正カメラでは、カメラの設定に「シャッター音」の純正スイッチを表示できます。強制再生の判定に対応した版はそちらも解除します。音のオン・オフは純正カメラの設定で選びます。
+
 [日本語](README.md) · [English](README.en.md)
 
 Samsung Camera・Camera Assistant・Expert RAWを拡張する、実験的なVectorモジュールです。機能は個別にON／OFFでき、専用アプリとCamera Assistantの設定が連動します。

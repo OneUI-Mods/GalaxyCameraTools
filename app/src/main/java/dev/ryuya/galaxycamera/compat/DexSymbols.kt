@@ -90,7 +90,7 @@ object DexSymbols {
      */
     fun provenTarget(loader: ClassLoader?): Boolean {
         if (!prepared) return false
-        val data = group(loader)?.bindings ?: return false
+        val data = group(loader)?.bindings?.filterKeys { it !in DexKitConfig.SHUTTER_MENU_BINDINGS } ?: return false
         return data.isNotEmpty() && data.values.all { it != null }
     }
 
@@ -99,6 +99,28 @@ object DexSymbols {
         val bindings = group(loader)?.bindings ?: return false
         val proof = bindings[DexKitConfig.CAMERA_RESUME_PROOF] ?: return false
         return bindings[DexKitConfig.CAMERA_RESUME_CLASS] == proof
+    }
+
+    internal data class ShutterMenu(
+        val owner: String,
+        val getter: String,
+        val flagType: String,
+        val audioOwner: String?,
+        val forceOwner: String?,
+        val forceGetter: String?,
+    )
+
+    internal fun shutterMenu(loader: ClassLoader): ShutterMenu? {
+        if (!prepared) return null
+        val bindings = group(loader)?.bindings ?: return null
+        return ShutterMenu(
+            bindings[DexKitConfig.SHUTTER_MENU_OWNER] ?: return null,
+            bindings[DexKitConfig.SHUTTER_MENU_GETTER] ?: return null,
+            bindings[DexKitConfig.SHUTTER_MENU_FLAG_TYPE] ?: return null,
+            bindings[DexKitConfig.SHUTTER_AUDIO_OWNER],
+            bindings[DexKitConfig.FORCE_SHUTTER_OWNER],
+            bindings[DexKitConfig.FORCE_SHUTTER_GETTER],
+        )
     }
 
     private val owners = WeakHashMap<ClassLoader, Pair<Long, Group?>>()
@@ -150,7 +172,7 @@ object DexSymbols {
                         Group(
                             paths,
                             values.filterKeys {
-                                it == DexKitConfig.CAMERA_RESUME_PROOF ||
+                                it == DexKitConfig.CAMERA_RESUME_PROOF || it in DexKitConfig.SHUTTER_MENU_BINDINGS ||
                                     it.startsWith("C:") || it.startsWith("M:") || it.startsWith("F:")
                             },
                         )
