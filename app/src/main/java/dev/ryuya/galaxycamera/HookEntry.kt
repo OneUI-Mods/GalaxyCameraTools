@@ -87,7 +87,7 @@ class HookEntry : XposedModule() {
         reconnectState = state
         check(MainThreadReload.run(main) {
             try {
-                DexSymbols.whenPrepared(context, requireProof = !reviewedFirmware()) {
+                DexSymbols.whenPrepared(context, requireProof = true) {
                     if (reconnectState !== state) return@whenPrepared
                     try {
                         if (install(context, loader)) {

@@ -1,5 +1,6 @@
 package dev.ryuya.galaxycamera.compat
 
+import dev.ryuya.galaxycamera.BuildConfig
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
@@ -156,7 +157,9 @@ object DexSymbols {
             try {
                 val result =
                     context.contentResolver.call(uri, "bindings", context.packageName, null)
-                if (result?.getBoolean("ready") != true) false
+                if (result?.getInt("moduleVersion") != BuildConfig.VERSION_CODE ||
+                    !result.getBoolean("ready")
+                ) false
                 else {
                     val bytes = result.getByteArray("snapshot") ?: return false
                     val raw = GenerationStore.decode(bytes).bindings
