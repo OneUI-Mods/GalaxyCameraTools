@@ -1,17 +1,17 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "dev.ryuya.galaxycamera"
+    namespace = "net.ryuya_dev.galaxycamera"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     buildToolsVersion = "37.0.0"
     defaultConfig {
-        applicationId = "dev.ryuya.galaxycamera"
+        applicationId = "net.ryuya_dev.galaxycamera"
         minSdk = 35
         targetSdk = 37
-        versionCode = 31
-        versionName = "0.2.22"
+        versionCode = 32
+        versionName = "0.2.23"
     }
     buildFeatures { buildConfig = true }
     buildTypes {

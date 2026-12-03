@@ -5,9 +5,9 @@
     <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
     <activity android:name=".LicensesActivity" android:exported="false"/>
     <receiver android:name=".ConfigurationAccessReceiver" android:exported="true"/>
-    <provider android:name=".ConfigProvider" android:authorities="dev.ryuya.galaxycamera.config" android:exported="true" android:grantUriPermissions="true"/>
-          <provider android:name="dev.ryuya.galaxycamera.compat.DexKitProvider" android:authorities="${applicationId}.dexkit" android:exported="true" />
-        <receiver android:name="dev.ryuya.galaxycamera.compat.DexKitPackageReceiver" android:exported="false">
+    <provider android:name=".ConfigProvider" android:authorities="net.ryuya_dev.galaxycamera.config" android:exported="true" android:grantUriPermissions="true"/>
+          <provider android:name="net.ryuya_dev.galaxycamera.compat.DexKitProvider" android:authorities="${applicationId}.dexkit" android:exported="true" />
+        <receiver android:name="net.ryuya_dev.galaxycamera.compat.DexKitPackageReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.PACKAGE_REPLACED"/><action android:name="android.intent.action.PACKAGE_ADDED"/><data android:scheme="package"/></intent-filter>
         </receiver>
     </application>

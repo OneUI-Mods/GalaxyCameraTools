@@ -20,7 +20,7 @@ def run(*args, capture=False):
 
 def validate(apk, tools):
     badging = run(tools / 'aapt2', 'dump', 'badging', apk, capture=True).stdout
-    if "name='dev.ryuya.galaxycamera'" not in badging or "targetSdkVersion:'37'" not in badging:
+    if "name='net.ryuya_dev.galaxycamera'" not in badging or "targetSdkVersion:'37'" not in badging:
         raise RuntimeError('Unexpected application or target SDK')
     if 'application-debuggable' in badging or 'uses-permission: name=\'android.permission.INTERNET\'' in badging:
         raise RuntimeError('Unexpected debug flag or network permission')
@@ -29,7 +29,7 @@ def validate(apk, tools):
         props = archive.read(meta + 'module.prop').decode()
         if 'minApiVersion=102' not in props or 'targetApiVersion=102' not in props:
             raise RuntimeError('Expected modern API 102 metadata')
-        if archive.read(meta + 'java_init.list').decode().strip() != 'dev.ryuya.galaxycamera.HookEntry':
+        if archive.read(meta + 'java_init.list').decode().strip() != 'net.ryuya_dev.galaxycamera.HookEntry':
             raise RuntimeError('Unexpected module entry')
         scope = set(archive.read(meta + 'scope.list').decode().splitlines())
         if scope != {'com.sec.android.app.camera', 'com.samsung.android.app.cameraassistant', 'com.samsung.android.app.galaxyraw', 'com.android.systemui'}:
@@ -43,7 +43,7 @@ def validate(apk, tools):
                     raise RuntimeError('Legacy API or test fixture in release')
     manifest = run(tools / 'aapt2', 'dump', 'xmltree', apk, '--file', 'AndroidManifest.xml', capture=True).stdout
     if ("io.github.libxposed.service.XposedProvider" not in manifest
-            or "dev.ryuya.galaxycamera.XposedService" not in manifest):
+            or "net.ryuya_dev.galaxycamera.XposedService" not in manifest):
         raise RuntimeError("Missing official API 102 app-side Binder provider")
 
     if any(word in manifest.lower() for word in ['fixture', 'probeactivity', 'testactivity', 'instrumentation']):
