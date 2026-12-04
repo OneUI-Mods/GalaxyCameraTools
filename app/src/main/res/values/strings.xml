@@ -32,7 +32,7 @@
   <string name="support_camera_startup">On Android 15 and 16, compatible Samsung Camera builds can skip empty broadcast receiver registrations at startup. Photo and video options require Android 17.</string>
   <string name="setup_camera_startup">Enable Galaxy Camera Tools for Samsung Camera in Vector with API 102 support. Reopen Camera to apply the startup optimization.</string>
   <string name="status_title">Module status</string>
-  <string name="not_loaded">Not loaded yet. Open the corresponding app after enabling the module.</string>
+  <string name="not_loaded">Not loaded yet. Enable the module, then open the app named above.</string>
   <string name="reset_guard">Reset crash protection</string>
   <string name="guard_summary">Three confirmed crashes within two minutes after module operations stop changes in that app. Normal process restarts do not count. Reset protection and force stop/reopen the affected app to retry.</string>
   <string name="version">Version %1$s</string>
@@ -51,6 +51,6 @@
 <string name="light_preview_title">Lighter photo preview</string>
 <string name="light_preview_summary">Uses a lower, supported preview resolution to reduce rendering load. Open the camera again to apply. Saved photo and video resolutions are unchanged.</string>
 <string name="lens_motion_section">Lens switching</string>
-  <string name="shutter_menu_title">Shutter sound controls</string>
+  <string name="shutter_menu_title">Unlock shutter sound setting</string>
   <string name="shutter_menu_summary">Restores the stock switch and removes forced playback where supported. Choose the sound in Samsung Camera settings.</string>
 </resources>

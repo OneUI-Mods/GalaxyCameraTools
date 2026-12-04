@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         status =
             text(state, 0, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
         status!!.setTextIsSelectable(true)
+        status!!.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)
         val reset =
             MaterialButton(
                 this,
@@ -98,7 +99,8 @@ class MainActivity : AppCompatActivity() {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle,
             )
         reset.setText(R.string.reset_guard)
-        state.addView(reset)
+        reset.setMinHeight(dp(48))
+        state.addView(reset, LayoutParams(-1, -2))
         reset.setOnClickListener(
             OnClickListener { v: View? ->
                 getContentResolver().call(ConfigProvider.URI!!, "reset", null, null)
@@ -117,7 +119,8 @@ class MainActivity : AppCompatActivity() {
                 com.google.android.material.R.attr.materialButtonOutlinedStyle,
             )
         licenses.setText(R.string.legal_title)
-        info.addView(licenses)
+        licenses.setMinHeight(dp(48))
+        info.addView(licenses, LayoutParams(-1, -2))
         licenses.setOnClickListener(
             OnClickListener { v: View? ->
                 startActivity(Intent(this, LicensesActivity::class.java))
@@ -229,6 +232,7 @@ class MainActivity : AppCompatActivity() {
         val body = card(page)
         val row = LinearLayout(this)
         row.setGravity(Gravity.CENTER_VERTICAL)
+        row.setMinimumHeight(dp(48))
         val heading = MaterialTextView(this)
         heading.setTextAppearance(
             com.google.android.material.R.style.TextAppearance_Material3_TitleMedium
@@ -256,7 +260,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun section(page: LinearLayout?, title: Int) {
-        text(page!!, title, com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+        val heading =
+            text(page!!, title, com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+        heading.setTextColor(
+            MaterialColors.getColor(heading, androidx.appcompat.R.attr.colorPrimary)
+        )
+        ViewCompat.setAccessibilityHeading(heading, true)
+        val lp = heading.getLayoutParams() as LayoutParams
+        lp.topMargin = dp(16)
+        lp.bottomMargin = dp(8)
+        heading.setPadding(dp(4), 0, dp(4), 0)
     }
 
     private fun card(page: LinearLayout): LinearLayout {
@@ -289,9 +302,10 @@ class MainActivity : AppCompatActivity() {
         val view = MaterialTextView(this)
         view.setTextAppearance(style)
         view.setText(value)
+        view.setLineSpacing(dp(2).toFloat(), 1f)
         val lp = LayoutParams(-1, -2)
-        lp.topMargin = dp(8)
-        lp.bottomMargin = dp(12)
+        lp.topMargin = dp(4)
+        lp.bottomMargin = dp(8)
         parent.addView(view, lp)
         return view
     }

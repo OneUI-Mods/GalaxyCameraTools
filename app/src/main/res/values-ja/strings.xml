@@ -32,7 +32,7 @@
   <string name="support_camera_startup">Android 15・16では、対応する純正カメラで起動時の空の受信登録を省きます。撮影と録画の設定にはAndroid 17が必要です。</string>
   <string name="setup_camera_startup">API 102対応のVectorでGalaxy Camera Toolsを有効にし、対象に純正カメラを追加してください。カメラを開き直すと起動最適化が反映されます。</string>
   <string name="status_title">モジュールの状態</string>
-  <string name="not_loaded">未読み込み。モジュールを有効にして対象アプリを開いてください。</string>
+  <string name="not_loaded">未読み込み。モジュールを有効にして、上記のアプリを開いてください。</string>
   <string name="reset_guard">クラッシュ保護を解除</string>
   <string name="guard_summary">モジュールの処理後、2分以内に3回の異常終了を確認すると、そのアプリへの変更を停止します。通常のプロセス再起動は数えません。解除後は対象アプリを強制停止して開き直すと再試行できます。</string>
   <string name="version">バージョン %1$s</string>
