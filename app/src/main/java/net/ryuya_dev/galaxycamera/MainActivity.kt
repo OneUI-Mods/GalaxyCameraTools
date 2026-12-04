@@ -267,9 +267,9 @@ class MainActivity : AppCompatActivity() {
         )
         ViewCompat.setAccessibilityHeading(heading, true)
         val lp = heading.getLayoutParams() as LayoutParams
-        lp.topMargin = dp(16)
+        lp.topMargin = dp(20)
         lp.bottomMargin = dp(8)
-        heading.setPadding(dp(4), 0, dp(4), 0)
+        heading.setPadding(dp(8), 0, dp(8), 0)
     }
 
     private fun card(page: LinearLayout): LinearLayout {
