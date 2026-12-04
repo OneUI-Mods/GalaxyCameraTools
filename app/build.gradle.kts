@@ -10,8 +10,8 @@ android {
         applicationId = "net.ryuya_dev.galaxycamera"
         minSdk = 35
         targetSdk = 37
-        versionCode = 34
-        versionName = "0.2.25"
+        versionCode = 35
+        versionName = "0.2.26"
     }
     buildFeatures { buildConfig = true }
     buildTypes {
