@@ -4,6 +4,7 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.os.SystemClock
+import net.ryuya_dev.galaxycamera.compat.CameraDexResolvers
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -122,7 +123,8 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
         )
         val previewCallbackClass =
             DexSymbols.findClass(
-                "com.samsung.android.camera.core2.maker.PhotoMakerBase$6",
+                CameraDexResolvers.resolvePreviewCallback()?.callbackClass
+                    ?: "com.samsung.android.camera.core2.maker.PhotoMakerBase\$6",
                 false,
                 loader,
             )

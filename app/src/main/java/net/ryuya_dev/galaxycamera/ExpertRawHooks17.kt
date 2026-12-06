@@ -3,6 +3,7 @@ package net.ryuya_dev.galaxycamera
 import android.app.Activity
 import android.graphics.Rect
 import android.os.Looper
+import net.ryuya_dev.galaxycamera.compat.CameraDexResolvers
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
@@ -109,6 +110,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
                 Int::class.javaPrimitiveType,
             )!!
         )
+        val dex = CameraDexResolvers.resolveExpertRawPro()
         val pro =
             DexSymbols.findClass(ExpertRawHooks17.BASE + "shootingmode.pro.ProPresenter", false, l)
         val settingKey =
@@ -117,7 +119,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
             arrayOf<Method?>(
                 Reflect.method(
                     pro,
-                    "lambda\$initializeSettingChangeConsumerMap$53",
+                    dex?.settingConsumerLambda ?: "lambda\$initializeSettingChangeConsumerMap\$53",
                     settingKey,
                     Int::class.javaPrimitiveType,
                     Int::class.javaPrimitiveType,
@@ -130,7 +132,11 @@ class ExpertRawHooks17(runtime: HostRuntime) {
                     Int::class.javaPrimitiveType,
                 ),
                 Reflect.method(
-                    DexSymbols.findClass(ExpertRawHooks17.BASE + "shootingmode.pro.j", false, l),
+                    DexSymbols.findClass(
+                        dex?.proSettingListenerClass ?: (ExpertRawHooks17.BASE + "shootingmode.pro.j"),
+                        false,
+                        l,
+                    ),
                     "onCameraSettingChanged",
                     settingKey,
                     Int::class.javaPrimitiveType,

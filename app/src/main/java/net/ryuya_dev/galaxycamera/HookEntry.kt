@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import net.ryuya_dev.galaxycamera.compat.DexKitConfig
+import net.ryuya_dev.galaxycamera.compat.DexRuntimeCache
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import net.ryuya_dev.galaxycamera.startup.FirstUnlockGate
 import io.github.libxposed.api.XposedModule
@@ -24,6 +25,7 @@ class HookEntry : XposedModule() {
 
     override fun onModuleLoaded(p: ModuleLoadedParam) {
         ModernHook.attach(this)
+        DexRuntimeCache.configureModule(moduleApplicationInfo)
         process = p.processName
         ModernHook.log("Module loaded: $process")
     }

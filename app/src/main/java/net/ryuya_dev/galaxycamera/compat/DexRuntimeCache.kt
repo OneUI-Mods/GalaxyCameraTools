@@ -1,14 +1,53 @@
 package net.ryuya_dev.galaxycamera.compat
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.os.Process
 import org.luckypray.dexkit.DexKitBridge
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 
-/** Persistent cache for feature-specific call graphs; no bridge on a hit, including failures. */
+/** 機能別 DexKit 解析結果の永続キャッシュ。ヒット時は libdexkit.so をロードしない。 */
 object DexRuntimeCache {
     @Volatile private var hostContext: Context? = null
+    @Volatile private var moduleInfo: ApplicationInfo? = null
+    @Volatile private var nativeLoaded = false
+
+    fun configureModule(info: ApplicationInfo) {
+        moduleInfo = info
+    }
 
     fun configure(context: Context) {
         hostContext = context
+    }
+
+    /** ホストプロセスの APK パスを返す。 */
+    fun hostApkPath(): String? = hostContext?.applicationInfo?.sourceDir
+
+    @Synchronized
+    private fun loadNative() {
+        if (nativeLoaded) return
+        val info = moduleInfo
+        if (info == null) {
+            System.loadLibrary("dexkit")
+        } else {
+            val extracted = File(info.nativeLibraryDir, "libdexkit.so")
+            if (extracted.isFile) {
+                System.load(extracted.absolutePath)
+            } else {
+                val abis = if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
+                val entry = ZipFile(info.sourceDir).use { zip ->
+                    abis.map { "lib/$it/libdexkit.so" }.firstOrNull { name ->
+                        zip.getEntry(name)?.method == ZipEntry.STORED
+                    }
+                }
+                if (entry != null) System.load("${info.sourceDir}!/$entry")
+                else System.loadLibrary("dexkit")
+            }
+        }
+        nativeLoaded = true
     }
 
     fun query(
@@ -34,7 +73,7 @@ object DexRuntimeCache {
             } else {
                 val explored =
                     try {
-                        System.loadLibrary("dexkit")
+                        loadNative()
                         DexKitBridge.create(apk).use { bridge ->
                             bridge.setThreadNum(2)
                             GenerationStore.Result("ready", block(bridge))

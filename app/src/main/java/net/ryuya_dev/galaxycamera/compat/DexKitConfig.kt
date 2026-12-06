@@ -20,7 +20,10 @@ internal object DexKitConfig {
     val SHUTTER_MENU_BINDINGS =
         setOf(SHUTTER_MENU_OWNER, SHUTTER_MENU_GETTER, SHUTTER_MENU_FLAG_TYPE,
             SHUTTER_AUDIO_OWNER, FORCE_SHUTTER_OWNER, FORCE_SHUTTER_GETTER)
-    val FEATURE_PREFIXES = setOf<String>()
+    val FEATURE_PREFIXES = setOf<String>(
+        "camera-preview-callback-v1",
+        "expertraw-pro-v1",
+    )
     val TARGETS =
         setOf(
             "com.android.systemui",

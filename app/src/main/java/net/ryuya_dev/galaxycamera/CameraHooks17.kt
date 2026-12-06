@@ -20,6 +20,7 @@ import android.util.Pair
 import android.util.Range
 import android.util.Size
 import android.view.SurfaceView
+import net.ryuya_dev.galaxycamera.compat.CameraDexResolvers
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import io.github.libxposed.api.XposedInterface.Chain
 import java.lang.ref.WeakReference
@@ -201,7 +202,8 @@ class CameraHooks17(runtime: HostRuntime) {
         )
         val callback =
             DexSymbols.findClass(
-                "com.samsung.android.camera.core2.maker.PhotoMakerBase$6",
+                CameraDexResolvers.resolvePreviewCallback()?.callbackClass
+                    ?: "com.samsung.android.camera.core2.maker.PhotoMakerBase\$6",
                 false,
                 l,
             )

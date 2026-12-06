@@ -19,6 +19,24 @@ class CrashGuard(context: Context) {
 
     init {
         prefs = context.getSharedPreferences("galaxycamera.guard", 0)
+        val savedModuleVersion = prefs.getInt("moduleVersion", 0)
+        val savedHostVersion = prefs.getLong("hostVersion", 0L)
+        val currentHostVersion = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        }.getOrDefault(0L)
+        val versionChanged =
+            savedModuleVersion != BuildConfig.VERSION_CODE ||
+                (savedHostVersion > 0L && currentHostVersion > 0L && savedHostVersion != currentHostVersion)
+        if (versionChanged) {
+            val savedReset = prefs.getString("reset", "")
+            prefs
+                .edit()
+                .clear()
+                .putString("reset", savedReset)
+                .putInt("moduleVersion", BuildConfig.VERSION_CODE)
+                .putLong("hostVersion", currentHostVersion)
+                .commit()
+        }
         blocked = prefs.getBoolean("blocked", false)
         val now = System.currentTimeMillis()
         val last = prefs.getLong("operation", 0)
