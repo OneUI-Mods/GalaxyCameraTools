@@ -10,14 +10,15 @@ android {
         applicationId = "net.ryuya_dev.galaxycamera"
         minSdk = 35
         targetSdk = 37
-        versionCode = 36
-        versionName = "0.2.27"
+        versionCode = 37
+        versionName = "0.2.28"
     }
     buildFeatures { buildConfig = true }
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
