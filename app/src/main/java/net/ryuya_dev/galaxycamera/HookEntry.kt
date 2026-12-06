@@ -30,10 +30,15 @@ class HookEntry : XposedModule() {
 
     override fun onPackageReady(p: PackageReadyParam) {
         val name = p.packageName
-        if (!p.isFirstPackage || name != process) return
-        if (Build.VERSION.SDK_INT in 35..36 &&
-            (name != ConfigProvider.CAMERA || !Build.MANUFACTURER.equals("samsung", ignoreCase = true))
-        ) return
+        if (!p.isFirstPackage) return
+        if (name != process ||
+            (Build.VERSION.SDK_INT in 35..36 &&
+                (name != ConfigProvider.CAMERA || !Build.MANUFACTURER.equals("samsung", ignoreCase = true)))
+        ) {
+            // 対象外の補助プロセス（:screenshot等）や非対応構成はデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
+            detach()
+            return
+        }
         val loader = p.classLoader
         ModernHook.findAndHookMethod(
             Application::class.java,
