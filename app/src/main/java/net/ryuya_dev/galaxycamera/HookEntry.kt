@@ -177,6 +177,7 @@ class HookEntry : XposedModule() {
         }
     }
 
+    /** ビルド番号縛りは廃止し、Samsung 製の Android 16+ 端末で DexKit／契約検証により判定する。 */
     private fun reviewedFirmware(): Boolean =
-        Build.DISPLAY in setOf("CP2A.260605.016.S948QOPU1BZI9", "CP2A.260605.016.S948QOPU1BZJC")
+        Build.VERSION.SDK_INT >= 36 && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 }
