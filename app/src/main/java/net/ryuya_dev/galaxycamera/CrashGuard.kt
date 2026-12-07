@@ -2,7 +2,6 @@ package net.ryuya_dev.galaxycamera
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
-import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Process
@@ -52,11 +51,7 @@ class CrashGuard(context: Context) {
                         exit.getTimestamp() <= prefs.getLong("consumed", 0)
                 )
                     continue
-                if (
-                    reason == ApplicationExitInfo.REASON_CRASH ||
-                        reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
-                        reason == ApplicationExitInfo.REASON_ANR
-                ) {
+                if (CrashWindow.isCountedCrash(reason, exit.getImportance(), exit.getDescription())) {
                     val window =
                         CrashWindow.record(
                             now,

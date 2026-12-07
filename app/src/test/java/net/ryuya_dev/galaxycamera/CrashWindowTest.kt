@@ -26,4 +26,13 @@ open class CrashWindowTest {
         assertEquals(1, CrashWindow.record(900, 1000, 2)!!.count)
         assertEquals(1, CrashWindow.record(121000, 1000, 2)!!.count)
     }
+
+    @Test
+    open fun backgroundAnrIsExcludedFromCountedCrashes() {
+        assertFalse(CrashWindow.isCountedCrash(CrashWindow.REASON_ANR, 125, "bg anr: Broadcast of Intent"))
+        assertFalse(CrashWindow.isCountedCrash(CrashWindow.REASON_ANR, 230, "Broadcast of Intent"))
+        assertTrue(CrashWindow.isCountedCrash(CrashWindow.REASON_ANR, 100, "Input dispatching timed out"))
+        assertTrue(CrashWindow.isCountedCrash(CrashWindow.REASON_CRASH, 230, "java.lang.RuntimeException"))
+        assertTrue(CrashWindow.isCountedCrash(CrashWindow.REASON_CRASH_NATIVE, 230, null))
+    }
 }
