@@ -40,6 +40,8 @@ internal class CameraResumeReceivers(private val runtime: HostRuntime) {
                 ) {
                     return@aroundMethod chain.proceed()
                 }
+                // Android 15/16 の単独有効化経路でもクラッシュ保護を有効にする。
+                runtime.guard.arm()
                 val previous = registeringFor.get()
                 registeringFor.set(activity)
                 Trace.beginSection("GalaxyCameraTools camera resume receivers")

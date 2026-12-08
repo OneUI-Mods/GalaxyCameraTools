@@ -9,7 +9,16 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object CameraShutterSoundMenu {
-    fun install(loader: ClassLoader, binding: DexSymbols.ShutterMenu, enabled: () -> Boolean) {
+    /**
+     * シャッター音メニュー表示と強制シャッター音抑止フックを登録する。
+     * 介入前に [onArm] を呼び出し、Android 15/16 経路でもクラッシュ保護を有効化する。
+     */
+    fun install(
+        loader: ClassLoader,
+        binding: DexSymbols.ShutterMenu,
+        enabled: () -> Boolean,
+        onArm: () -> Unit = {},
+    ) {
         val (getter, menu) = bind(loader, binding)
         val forceCheck = binding.forceOwner?.let {
             val audio = Class.forName(it, false, loader)
@@ -34,14 +43,22 @@ internal object CameraShutterSoundMenu {
             handles += ModernHook.aroundMethod(getter) { chain ->
                 val flag = chain.args.singleOrNull()
                 when {
-                    flag === menu && enabled() -> true
+                    flag === menu && enabled() -> {
+                        onArm()
+                        true
+                    }
                     withinAudioResume.get() == true && regionFlags.any { it === flag } -> false
                     else -> chain.proceed()
                 }
             }
             if (forceCheck != null) {
                 handles += ModernHook.aroundMethod(forceCheck) { chain ->
-                    if (enabled()) false else chain.proceed()
+                    if (enabled()) {
+                        onArm()
+                        false
+                    } else {
+                        chain.proceed()
+                    }
                 }
             } else if (resume != null) {
                 val read = Settings.System::class.java.getDeclaredMethod(
@@ -55,6 +72,7 @@ internal object CameraShutterSoundMenu {
                 }
                 handles += ModernHook.aroundMethod(resume) { chain ->
                     if (!enabled()) return@aroundMethod chain.proceed()
+                    onArm()
                     val previous = withinAudioResume.get()
                     withinAudioResume.set(true)
                     try {

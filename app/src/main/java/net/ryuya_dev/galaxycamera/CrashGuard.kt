@@ -4,67 +4,117 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Process
+import java.util.concurrent.Executor
 import kotlin.jvm.Synchronized
 
-/*
- * Counts confirmed crashes after a module operation, never ordinary reloads or process eviction.
+/**
+ * モジュール介入後の確定クラッシュを計上する保護ガード。
+ *
+ * - モジュールバージョン・ホスト APK バージョン・OS フィンガープリントの変化時は自動解除する。
+ * - 手動リセット ([reset]) 時も現在のバージョン情報を保持し、直後の初回クラッシュ取りこぼしを防ぐ。
+ * - [arm] の永続化 (`commit()`) はバックグラウンド専用単一スレッドへ逃がし、
+ *   UI／カメラ操作経路のフレーム落ちを防止する。
  */
-@SuppressLint("ApplySharedPref") // Must survive a host crash immediately after the mutation.
-class CrashGuard(context: Context) {
-    private val prefs: SharedPreferences
+@SuppressLint("ApplySharedPref") // クラッシュ直前の状態永続化に同期 commit を使用する。
+class CrashGuard internal constructor(
+    private val prefs: SharedPreferences,
+    private val persistenceExecutor: Executor,
+    private val moduleVersion: Int,
+    private val hostVersion: Long,
+    private val fingerprint: String,
+    private val pidProvider: () -> Int,
+    private val nowProvider: () -> Long,
+    private val exitReasonsProvider: (previousPid: Int) -> List<ExitRecord>,
+) {
+    /** `ApplicationExitInfo` から抽出した終了情報（ユニットテスト注入用）。 */
+    internal data class ExitRecord(
+        val reason: Int,
+        val importance: Int,
+        val description: String?,
+        val timestamp: Long,
+    )
+
+    private val persistLock = Any()
     @Volatile private var blocked: Boolean
-    private var armedAt: Long = 0
+    @Volatile private var resetEpoch: Long = 0L
+    private var armedAt: Long = 0L
+
+    constructor(context: Context) : this(
+        prefs = context.getSharedPreferences("galaxycamera.guard", 0),
+        persistenceExecutor = sharedIoExecutor,
+        moduleVersion = BuildConfig.VERSION_CODE,
+        hostVersion =
+            runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            }.getOrDefault(0L),
+        fingerprint = Build.FINGERPRINT ?: "",
+        pidProvider = Process::myPid,
+        nowProvider = System::currentTimeMillis,
+        exitReasonsProvider = { previousPid ->
+            val am = context.getSystemService(ActivityManager::class.java)
+            am?.getHistoricalProcessExitReasons(context.packageName, previousPid, 4)
+                .orEmpty()
+                .map { exit ->
+                    ExitRecord(
+                        reason = exit.reason,
+                        importance = exit.importance,
+                        description = exit.description,
+                        timestamp = exit.timestamp,
+                    )
+                }
+        },
+    )
 
     init {
-        prefs = context.getSharedPreferences("galaxycamera.guard", 0)
-        val savedModuleVersion = prefs.getInt("moduleVersion", 0)
-        val savedHostVersion = prefs.getLong("hostVersion", 0L)
-        val currentHostVersion = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-        }.getOrDefault(0L)
+        val savedModuleVersion = prefs.getInt(KEY_MODULE_VERSION, 0)
+        val savedHostVersion = prefs.getLong(KEY_HOST_VERSION, 0L)
+        val savedFingerprint = prefs.getString(KEY_FINGERPRINT, "") ?: ""
         val versionChanged =
-            savedModuleVersion != BuildConfig.VERSION_CODE ||
-                (savedHostVersion > 0L && currentHostVersion > 0L && savedHostVersion != currentHostVersion)
+            savedModuleVersion != moduleVersion ||
+                (savedHostVersion > 0L && hostVersion > 0L && savedHostVersion != hostVersion) ||
+                (savedFingerprint.isNotEmpty() && fingerprint.isNotEmpty() && savedFingerprint != fingerprint)
         if (versionChanged) {
-            val savedReset = prefs.getString("reset", "")
+            val savedReset = prefs.getString(KEY_RESET, "")
             prefs
                 .edit()
                 .clear()
-                .putString("reset", savedReset)
-                .putInt("moduleVersion", BuildConfig.VERSION_CODE)
-                .putLong("hostVersion", currentHostVersion)
+                .putString(KEY_RESET, savedReset)
+                .putInt(KEY_MODULE_VERSION, moduleVersion)
+                .putLong(KEY_HOST_VERSION, hostVersion)
+                .putString(KEY_FINGERPRINT, fingerprint)
                 .commit()
+        } else if (savedFingerprint.isEmpty() && fingerprint.isNotEmpty()) {
+            // 既存アップグレード時は次回以降の OS 更新検知に備えてフィンガープリントのみ補完する。
+            prefs.edit().putString(KEY_FINGERPRINT, fingerprint).commit()
         }
-        blocked = prefs.getBoolean("blocked", false)
-        val now = System.currentTimeMillis()
-        val last = prefs.getLong("operation", 0)
-        val previous = prefs.getInt("pid", -1)
-        if (previous != Process.myPid() && previous > 0 && now - last >= 0 && now - last < 120000) {
-            val am = context.getSystemService<ActivityManager?>(ActivityManager::class.java)
-            for (exit in
-                am?.getHistoricalProcessExitReasons(context.getPackageName(), previous, 4)
-                    .orEmpty()) {
-                val reason = exit.getReason()
+        blocked = prefs.getBoolean(KEY_BLOCKED, false)
+        val now = nowProvider()
+        val last = prefs.getLong(KEY_OPERATION, 0L)
+        val previous = prefs.getInt(KEY_PID, -1)
+        if (previous != pidProvider() && previous > 0 && now - last >= 0 && now - last < 120_000L) {
+            for (exit in exitReasonsProvider(previous)) {
                 if (
-                    exit.getTimestamp() < last ||
-                        exit.getTimestamp() <= prefs.getLong("consumed", 0)
-                )
+                    exit.timestamp < last ||
+                        exit.timestamp <= prefs.getLong(KEY_CONSUMED, 0L)
+                ) {
                     continue
-                if (CrashWindow.isCountedCrash(reason, exit.getImportance(), exit.getDescription())) {
+                }
+                if (CrashWindow.isCountedCrash(exit.reason, exit.importance, exit.description)) {
                     val window =
                         CrashWindow.record(
                             now,
-                            prefs.getLong("window", 0),
-                            prefs.getInt("count", 0),
+                            prefs.getLong(KEY_WINDOW, 0L),
+                            prefs.getInt(KEY_COUNT, 0),
                         )
                     blocked = blocked or window!!.blocked()
                     prefs
                         .edit()
-                        .putInt("count", window.count)
-                        .putLong("window", window.started)
-                        .putLong("consumed", exit.getTimestamp())
-                        .putBoolean("blocked", blocked)
+                        .putInt(KEY_COUNT, window.count)
+                        .putLong(KEY_WINDOW, window.started)
+                        .putLong(KEY_CONSUMED, exit.timestamp)
+                        .putBoolean(KEY_BLOCKED, blocked)
                         .commit()
                 }
                 break
@@ -74,31 +124,81 @@ class CrashGuard(context: Context) {
 
     fun allowed(): Boolean = !blocked
 
+    /**
+     * 手動リセットトークンを適用して保護状態を解除する。
+     * 現在のモジュール／ホストバージョンおよび OS フィンガープリントを必ず再保存し、
+     * 次回起動時の初回クラッシュ記録が `versionChanged` で消去されないようにする。
+     */
     @Synchronized
     fun reset(token: String) {
-        if (token.isEmpty() || token == prefs.getString("reset", "")) return
-        if (!prefs.edit().clear().putString("reset", token).commit()) {
-            blocked = true
-            return
+        if (token.isEmpty() || token == prefs.getString(KEY_RESET, "")) return
+        synchronized(persistLock) {
+            resetEpoch++
+            val committed =
+                prefs
+                    .edit()
+                    .clear()
+                    .putString(KEY_RESET, token)
+                    .putInt(KEY_MODULE_VERSION, moduleVersion)
+                    .putLong(KEY_HOST_VERSION, hostVersion)
+                    .putString(KEY_FINGERPRINT, fingerprint)
+                    .commit()
+            if (!committed) {
+                blocked = true
+                return
+            }
+            blocked = false
+            armedAt = 0L
         }
-        blocked = false
-        armedAt = 0
     }
 
+    /**
+     * モジュール介入開始を記録する。
+     * 30 秒以内の連続呼び出しを間引き、ディスクへの `commit()` はバックグラウンド専用単一スレッドへ逃がす。
+     */
     @Synchronized
     fun arm() {
         check(!blocked) { "Crash protection" }
-        val now = System.currentTimeMillis()
-        if (armedAt != 0L && now >= armedAt && now - armedAt < 30000) return
-        check(
-            prefs
-                .edit()
-                .putInt("pid", Process.myPid())
-                .putLong("operation", System.currentTimeMillis())
-                .commit(),
-        ) {
-            "Unable to persist guard"
-        }
+        val now = nowProvider()
+        if (armedAt != 0L && now >= armedAt && now - armedAt < ARM_DEBOUNCE_MS) return
         armedAt = now
+        val epoch = resetEpoch
+        val pid = pidProvider()
+        persistenceExecutor.execute {
+            persistArmed(epoch, pid, now)
+        }
+    }
+
+    private fun persistArmed(epoch: Long, pid: Int, operationTime: Long) {
+        synchronized(persistLock) {
+            if (resetEpoch != epoch || blocked) return
+            val committed =
+                prefs
+                    .edit()
+                    .putInt(KEY_PID, pid)
+                    .putLong(KEY_OPERATION, operationTime)
+                    .commit()
+            if (!committed) {
+                blocked = true
+            }
+        }
+    }
+
+    companion object {
+        private const val ARM_DEBOUNCE_MS: Long = 30_000L
+        private const val KEY_MODULE_VERSION = "moduleVersion"
+        private const val KEY_HOST_VERSION = "hostVersion"
+        private const val KEY_FINGERPRINT = "fingerprint"
+        private const val KEY_RESET = "reset"
+        private const val KEY_BLOCKED = "blocked"
+        private const val KEY_OPERATION = "operation"
+        private const val KEY_PID = "pid"
+        private const val KEY_CONSUMED = "consumed"
+        private const val KEY_WINDOW = "window"
+        private const val KEY_COUNT = "count"
+
+        private val sharedIoExecutor: Executor by lazy {
+            BackgroundExecutors.serial("GalaxyCameraGuardIo", daemon = true)
+        }
     }
 }

@@ -1,6 +1,7 @@
 package net.ryuya_dev.galaxycamera
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.PackageManager
@@ -126,7 +127,16 @@ class ConfigProvider : ContentProvider() {
         } else if ("reset" == method) {
             if (who != BuildConfig.APPLICATION_ID && who != ConfigProvider.ASSISTANT)
                 throw SecurityException("UI only")
-            prefs.edit().putString("reset", UUID.randomUUID().toString()).apply()
+            // リセットトークンはホストへ通知する前にディスクへ同期永続化する。
+            commitResetToken(prefs)
+            runCatching {
+                getContext()!!.getContentResolver().call(
+                    Uri.parse("content://${getContext()!!.packageName}.dexkit/ready"),
+                    "reset",
+                    null,
+                    null,
+                )
+            }
             getContext()!!.getContentResolver().notifyChange(ConfigProvider.URI!!, null)
         } else if ("status" == method) {
             if (!ConfigProvider.HOSTS!!.contains(who)) throw SecurityException("Host only")
@@ -149,6 +159,11 @@ class ConfigProvider : ContentProvider() {
             result.putLong(host + ".time", status.getLong(host + ".time", 0))
         }
         return result
+    }
+
+    @SuppressLint("ApplySharedPref")
+    private fun commitResetToken(prefs: android.content.SharedPreferences) {
+        prefs.edit().putString("reset", UUID.randomUUID().toString()).commit()
     }
 
     override fun query(

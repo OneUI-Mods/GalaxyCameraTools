@@ -215,12 +215,16 @@ class MainActivity : AppCompatActivity() {
         for (entry in switches.entries) entry.value!!.setChecked(b.getBoolean(entry.key, false))
         binding = false
         val s = StringBuilder()
-        val hosts = if (startupOnly) listOf(ConfigProvider.CAMERA)
-            else listOf(ConfigProvider.CAMERA, ConfigProvider.ASSISTANT, ConfigProvider.EXPERT)
+        val hosts = statusHosts(startupOnly)
         for (host in hosts) {
-            val label: String? =
-                if (host == ConfigProvider.CAMERA) getString(R.string.tab_camera)
-                else if (host == ConfigProvider.ASSISTANT) "Camera Assistant" else "Expert RAW"
+            val label: String =
+                when (host) {
+                    ConfigProvider.CAMERA -> getString(R.string.tab_camera)
+                    ConfigProvider.ASSISTANT -> "Camera Assistant"
+                    ConfigProvider.EXPERT -> "Expert RAW"
+                    ConfigProvider.SYSTEM_UI -> "System UI"
+                    else -> host
+                }
             s.append(label).append("\n")
             val value = b.getString(host, "")
             s.append(if (value.isEmpty()) getString(R.string.not_loaded) else value).append("\n\n")
@@ -312,5 +316,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int {
         return Math.round(value * getResources().getDisplayMetrics().density)
+    }
+
+    companion object {
+        /** ステータス画面に表示する対象ホスト一覧を返す。SystemUI の保護状態もユーザーが確認・解除可能にする。 */
+        internal fun statusHosts(startupOnly: Boolean): List<String> =
+            if (startupOnly) {
+                listOf(ConfigProvider.CAMERA)
+            } else {
+                listOf(
+                    ConfigProvider.CAMERA,
+                    ConfigProvider.ASSISTANT,
+                    ConfigProvider.EXPERT,
+                    ConfigProvider.SYSTEM_UI,
+                )
+            }
     }
 }

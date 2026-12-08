@@ -34,8 +34,7 @@ class HookEntry : XposedModule() {
         val name = p.packageName
         if (!p.isFirstPackage) return
         if (name != process ||
-            (Build.VERSION.SDK_INT in 35..36 &&
-                (name != ConfigProvider.CAMERA || !Build.MANUFACTURER.equals("samsung", ignoreCase = true)))
+            !CameraHostPolicy.allowsPackageOnSdk(Build.VERSION.SDK_INT, name)
         ) {
             // 対象外の補助プロセス（:screenshot等）や非対応構成はデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
             detach()
@@ -129,12 +128,15 @@ class HookEntry : XposedModule() {
             val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
             val shutter = if (name == ConfigProvider.CAMERA) DexSymbols.shutterMenu(loader) else null
-            val supported = when (Build.VERSION.SDK_INT) {
-                35, 36 -> resumeContract || shutter != null
-                37 -> reviewed || fullContract || resumeContract || shutter != null
-                else -> false
-            }
-            if (!supported || !Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+            val supported =
+                CameraHostPolicy.isSupportedConfiguration(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    reviewed = reviewed,
+                    fullContract = fullContract,
+                    resumeContract = resumeContract,
+                    hasShutterMenu = shutter != null,
+                )
+            if (!supported) {
                 current.report("UNSUPPORTED: device / firmware")
                 return false
             }
@@ -143,7 +145,12 @@ class HookEntry : XposedModule() {
                 return false
             }
             val shutterInstalled = shutter != null && runCatching {
-                CameraShutterSoundMenu.install(loader, shutter) { current.enabled(ConfigProvider.SHUTTER_MENU) }
+                CameraShutterSoundMenu.install(
+                    loader = loader,
+                    binding = shutter,
+                    enabled = { current.enabled(ConfigProvider.SHUTTER_MENU) },
+                    onArm = { current.guard.arm() },
+                )
             }.onFailure { ModernHook.log("Shutter sound setting unavailable: " + it.javaClass.simpleName) }.isSuccess
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
@@ -177,7 +184,32 @@ class HookEntry : XposedModule() {
         }
     }
 
-    /** ビルド番号縛りは廃止し、Samsung 製の Android 16+ 端末で DexKit／契約検証により判定する。 */
-    private fun reviewedFirmware(): Boolean =
-        Build.VERSION.SDK_INT >= 36 && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+    /** メーカー名・ビルド番号縛りは廃止し、Android 16+ で対象パッケージ・クラス契約の一致により判定する。 */
+    private fun reviewedFirmware(): Boolean = CameraHostPolicy.isReviewedSdk(Build.VERSION.SDK_INT)
+}
+
+/**
+ * メーカー名に依存せず SDK バージョンと対象パッケージ・クラス契約のみで動作可否を判定するポリシー。
+ */
+internal object CameraHostPolicy {
+    /** 指定 SDK において対象パッケージをフック対象に含めるか判定する。 */
+    fun allowsPackageOnSdk(sdkInt: Int, packageName: String): Boolean =
+        !(sdkInt in 35..36 && packageName != ConfigProvider.CAMERA)
+
+    /** 既定レビュー済み SDK 範囲（Android 16+）かを判定する。 */
+    fun isReviewedSdk(sdkInt: Int): Boolean = sdkInt >= 36
+
+    /** SDK バージョンと契約検証結果からサポート可否を判定する。 */
+    fun isSupportedConfiguration(
+        sdkInt: Int,
+        reviewed: Boolean,
+        fullContract: Boolean,
+        resumeContract: Boolean,
+        hasShutterMenu: Boolean,
+    ): Boolean =
+        when {
+            sdkInt in 35..36 -> resumeContract || hasShutterMenu
+            sdkInt >= 37 -> reviewed || fullContract || resumeContract || hasShutterMenu
+            else -> false
+        }
 }
