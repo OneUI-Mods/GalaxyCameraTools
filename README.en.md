@@ -1,6 +1,6 @@
 # Galaxy Camera Tools
 
-Android 15 / One UI 7 and Android 16 / One UI 8 supports startup optimization for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
+Android 15 / One UI 7 and Android 16 / One UI 8 support startup optimization and shutter sound controls for compatible Samsung Camera builds. Photo, video and other enhancements require Android 17.
 
 Compatible Samsung Camera builds can show the stock Shutter sound switch in Camera settings. On builds with a verified forced-sound check, this also removes forced playback. Tap the switch in Camera to choose whether the sound plays.
 
@@ -28,9 +28,12 @@ Hook initialization that needs settings or cached discovery results waits for th
 
 ## Requirements
 
-On Galaxy devices running Android 17 / One UI 9, features require matching classes, method signatures and field types in their host. Camera startup optimization is checked independently. Galaxy S26 Ultra testing used Samsung Camera 17.0.00.43, Camera Assistant 5.0.00.7, and Expert RAW 6.0.02.8. A supported root environment and Vector with libxposed API 102 are required.
+Installation requires Android 15 (API 35) or later, a supported root environment, and Vector with libxposed API 102.
 
-Unverified capture paths are not applied to other devices, firmware, or target versions.
+- **Android 15 / One UI 7 & Android 16 / One UI 8**: Supports startup optimization and the stock shutter sound toggle on compatible Samsung Camera builds.
+- **Android 17 / One UI 9**: Adds photo, video, Expert RAW, Camera Assistant, Quick Panel torch, and Camera2 additional-lens extensions.
+
+Hardcoded firmware build locks have been removed; features activate dynamically when their host classes, method signatures, and field types match. Camera startup optimization and shutter sound controls are verified independently, and unverified capture paths are not applied.
 
 ## Installation and use
 
@@ -69,7 +72,7 @@ Before important shooting, make a short test to verify video, audio, and the fea
 
 Disable the affected feature and reopen the target app. For complete removal, disable the module in Vector and reload its target processes.
 
-Repeated crashes shortly after module operations stop modifications to that app. Resolve the cause, reset protection under **Status / About**, and reopen the target to retry.
+Repeated crashes shortly after module operations trigger crash protection and pause modifications for that app. Background ANRs are excluded to prevent false positives, protection resets automatically on version changes, and you can manually reset it under **Status / About** before reopening the target to retry.
 
 ## Development and licenses
 
