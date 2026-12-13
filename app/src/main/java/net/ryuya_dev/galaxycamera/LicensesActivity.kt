@@ -1,368 +1,303 @@
 package net.ryuya_dev.galaxycamera
 
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.Gravity
+import android.view.MenuItem
 import android.view.View
-import android.view.View.OnClickListener
-import android.view.ViewGroup
-import android.view.inputmethod.InputMethodManager
-import android.widget.BaseAdapter
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ListView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.OnApplyWindowInsetsListener
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsCompat.Type
+import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.R as MaterialR
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.card.MaterialCardView
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
-import com.google.android.material.textview.MaterialTextView
 import java.io.IOException
-import java.nio.charset.StandardCharsets
-import java.util.ArrayList
-import kotlin.jvm.JvmRecord
-import kotlin.math.max
 import org.json.JSONArray
+import org.json.JSONException
 
-/* Searchable component index and separate, readable license/attribution pages. */
 class LicensesActivity : AppCompatActivity() {
-    @JvmRecord
-    private data class Library(
+    private data class Document(
         val id: String,
         val title: String,
-        val version: String,
         val license: String,
         val asset: String,
-        val notice: String,
-        val reference: Boolean,
+        val version: String = "",
+        val notice: String = "",
+        val reference: Boolean = false,
     ) {
-        override fun toString(): String =
-            "Library[id=$id, title=$title, version=$version, license=$license, asset=$asset, notice=$notice, reference=$reference]"
+        fun matches(query: String) =
+            title.contains(query, ignoreCase = true) ||
+                id.contains(query, ignoreCase = true) ||
+                license.contains(query, ignoreCase = true) ||
+                version.contains(query, ignoreCase = true)
     }
 
-    private val libraries = ArrayList<LicensesActivity.Library>()
-    private lateinit var root: LinearLayout
     private lateinit var toolbar: MaterialToolbar
-    private lateinit var list: ListView
-    private var query = ""
-    private var selected: String? = null
-    private var first = 0
-    private var top = 0
-    private var detail: SettingsTabs? = null
-    private var direct = false
-
-    public override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false)
-        getWindow()
-            .setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        root = LinearLayout(this)
-        root.setOrientation(LinearLayout.VERTICAL)
-        val frame = android.widget.FrameLayout(this)
-        frame.addView(
-            root,
-            android.widget.FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER_HORIZONTAL),
-        )
-        val maximumWidth = (720 * resources.displayMetrics.density).toInt()
-        frame.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
-            val available = right - left - view.paddingLeft - view.paddingRight
-            val width = if (available > maximumWidth) maximumWidth else -1
-            val params = root.layoutParams
-            if (params.width != width) {
-                params.width = width
-                root.requestLayout()
-            }
+    private lateinit var catalog: NestedScrollView
+    private lateinit var reader: NestedScrollView
+    private lateinit var search: TextInputEditText
+    private lateinit var body: TextView
+    private var selected: Document? = null
+    private var catalogOffset = 0
+    private var showingNotice = false
+    private var offsets = IntArray(2)
+    private val detailBack =
+        object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = back()
         }
-        setContentView(frame)
-        ViewCompat.setOnApplyWindowInsetsListener(
-            frame,
-            OnApplyWindowInsetsListener { v: View, insets: WindowInsetsCompat ->
-                val bars = insets.getInsets(Type.systemBars() or Type.displayCutout())
-                val ime = insets.getInsets(Type.ime())
-                v.setPadding(bars.left, bars.top, bars.right, max(bars.bottom, ime.bottom))
-                insets
-            },
-        )
-        ViewCompat.requestApplyInsets(frame)
-        query = if (state == null) "" else state.getString("license_query", "")
-        first = if (state == null) 0 else state.getInt("license_first", 0)
-        top = if (state == null) 0 else state.getInt("license_top", 0)
-        selected =
-            if (state == null) getIntent().getStringExtra("library") else state.getString("library")
-        direct = getIntent().hasExtra("library")
-        try {
-            val items = JSONArray(read("legal/libraries.json"))
-            for (i in 0 until items.length()) {
-                val item = items.getJSONObject(i)
-                libraries.add(
-                    LicensesActivity.Library(
-                        item.getString("id"),
-                        item.getString("title"),
-                        item.optString("version"),
-                        item.getString("license"),
-                        item.getString("asset"),
-                        item.optString("notice"),
-                        item.optBoolean("reference"),
-                    ),
-                )
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setContentView(R.layout.activity_licenses)
+        configureWindow()
+        toolbar = findViewById(R.id.license_toolbar)
+        toolbar.setNavigationOnClickListener { back() }
+        onBackPressedDispatcher.addCallback(this, detailBack)
+        catalog = findViewById(R.id.license_catalog)
+        reader = findViewById(R.id.license_reader)
+        search = findViewById(R.id.license_search)
+        body = findViewById(R.id.license_text)
+        val documents =
+            try {
+                loadDocuments()
+            } catch (_: IOException) {
+                emptyList()
+            } catch (_: JSONException) {
+                emptyList()
             }
-        } catch (error: Exception) {
-            header(getString(R.string.legal_title), null)
-            val message = text(getString(R.string.legal_load_error), false)
-            root.addView(message)
+        val summary = findViewById<TextView>(R.id.license_summary)
+        if (documents.isEmpty()) {
+            summary.setText(R.string.legal_load_error)
+            findViewById<View>(R.id.license_field).isVisible = false
             return
         }
-        onBackPressedDispatcher.addCallback(this, detailBack)
-        val initial = library(selected)
-        if (initial == null) showCatalog() else showDetail(initial, state)
+        summary.text = getString(R.string.catalog_summary, documents.size)
+        findViewById<View>(R.id.license_field).isVisible = documents.size >= 4
+        search.setText(state?.getString("query").orEmpty())
+        val (app, libraries) = documents.partition { it.id == "project" }
+        val filterApp = section(R.string.license_app_section, app)
+        val filterLibraries = section(R.string.license_libraries_section, libraries)
+        fun filter() {
+            val query = search.text.toString().trim()
+            val hasApp = filterApp(query)
+            val hasLibraries = filterLibraries(query)
+            findViewById<View>(R.id.license_empty).isVisible = !hasApp && !hasLibraries
+        }
+        filter()
+        search.doAfterTextChanged { filter() }
+        catalogOffset = state?.getInt("catalogOffset") ?: 0
+        catalog.doOnNextLayout { catalog.scrollTo(0, catalogOffset) }
+        val id = state?.getString("library") ?: intent.getStringExtra("library")
+        documents.firstOrNull { it.id == id }?.let { open(it, state) }
     }
 
-    private val detailBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = back()
+    private fun configureWindow() {
+        val frame = findViewById<View>(R.id.license_frame)
+        val column = findViewById<View>(R.id.license_column)
+        val surface = MaterialColors.getColor(frame, MaterialR.attr.colorSurface)
+        val light = ColorUtils.calculateLuminance(surface) > 0.5
+        WindowCompat.getInsetsController(window, frame).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            val types =
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            val safe = insets.getInsets(types)
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
+        frame.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
+            val available = right - left - view.paddingLeft - view.paddingRight
+            val width = if (available > dp(704)) dp(704) else -1
+            if (column.layoutParams.width != width) {
+                column.layoutParams = column.layoutParams.apply { this.width = width }
+            }
+        }
+        ViewCompat.requestApplyInsets(frame)
     }
+
+    private fun loadDocuments(): List<Document> {
+        val catalog = JSONArray(read("legal/libraries.json"))
+        return List(catalog.length()) { index ->
+            val row = catalog.getJSONObject(index)
+            val id = row.getString("id")
+            Document(
+                id = id,
+                title =
+                    when (id) {
+                        "project" -> getString(R.string.app_name)
+                        else -> row.getString("title")
+                    },
+                license = row.getString("license"),
+                asset = row.getString("asset"),
+                version =
+                    if (id == "project") BuildConfig.VERSION_NAME else row.optString("version"),
+                notice = row.optString("notice"),
+                reference = row.optBoolean("reference"),
+            )
+        }
+    }
+
+    private fun read(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+
+    // 検索時は行を再生成せず、一致する項目の間だけに区切り線を表示する。
+    private fun section(heading: Int, entries: List<Document>): (String) -> Boolean {
+        val list = findViewById<LinearLayout>(R.id.license_list)
+        val group = layoutInflater.inflate(R.layout.license_section, list, false)
+        group.findViewById<TextView>(R.id.section_heading).setText(heading)
+        val rows = group.findViewById<LinearLayout>(R.id.section_rows)
+        list.addView(group)
+        val items = entries.map { item ->
+            val divider =
+                MaterialDivider(this).apply {
+                    dividerInsetStart = dp(16)
+                    dividerInsetEnd = dp(16)
+                }
+            val row = layoutInflater.inflate(R.layout.license_row, rows, false)
+            row.findViewById<TextView>(R.id.entry_name).text = item.title
+            badge(
+                row.findViewById(R.id.entry_badge),
+                item.license,
+                MaterialR.attr.colorSecondaryContainer,
+            )
+            row.findViewById<TextView>(R.id.entry_version).apply {
+                text = item.version
+                isVisible = item.version.isNotBlank()
+            }
+            row.setOnClickListener { open(item) }
+            rows.addView(divider)
+            rows.addView(row)
+            Triple(item, divider, row)
+        }
+        return { query ->
+            var found = false
+            for ((item, divider, row) in items) {
+                row.isVisible = item.matches(query)
+                divider.isVisible = found && row.isVisible
+                found = found || row.isVisible
+            }
+            group.isVisible = found
+            found
+        }
+    }
+
+    private fun badge(label: TextView, value: String, color: Int) {
+        label.text = value
+        label.background =
+            GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(MaterialColors.getColor(label, color))
+            }
+    }
+
+    private fun open(item: Document, state: Bundle? = null) {
+        if (state == null) catalogOffset = catalog.scrollY
+        selected = item
+        detailBack.isEnabled = !intent.hasExtra("library")
+        search.clearFocus()
+        WindowCompat.getInsetsController(window, search).hide(WindowInsetsCompat.Type.ime())
+        catalog.isVisible = false
+        reader.isVisible = true
+        toolbar.title = item.title
+        val copy = toolbar.menu.add(R.string.license_copy_action)
+        copy.setIcon(R.drawable.ic_license_copy)
+        copy.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        copy.setOnMenuItemClickListener {
+            getSystemService(ClipboardManager::class.java)?.let { clipboard ->
+                clipboard.setPrimaryClip(ClipData.newPlainText(item.title, body.text.toString()))
+                Toast.makeText(this, R.string.license_copied, Toast.LENGTH_SHORT).show()
+            }
+            true
+        }
+        findViewById<TextView>(R.id.reader_title).text = item.title
+        badge(findViewById(R.id.reader_badge), item.license, MaterialR.attr.colorPrimaryContainer)
+        findViewById<TextView>(R.id.reader_meta).apply {
+            text =
+                listOf(
+                        item.version,
+                        if (item.id == "project") packageName else item.id,
+                        if (item.reference) getString(R.string.legal_reference_only) else "",
+                    )
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+        }
+        offsets = state?.getIntArray("offsets") ?: IntArray(2)
+        showingNotice = item.notice.isNotBlank() && state?.getBoolean("notice") == true
+        val tabs = findViewById<MaterialButtonToggleGroup>(R.id.reader_tabs)
+        tabs.clearOnButtonCheckedListeners()
+        tabs.isVisible = item.notice.isNotBlank()
+        tabs.check(if (showingNotice) R.id.reader_notice else R.id.reader_license)
+        fun display() {
+            try {
+                body.text =
+                    when {
+                        !showingNotice -> read(item.asset)
+                        item.notice.startsWith("legal/") -> read(item.notice)
+                        else -> item.notice
+                    }
+                copy.isEnabled = true
+            } catch (_: IOException) {
+                body.setText(R.string.legal_load_error)
+                copy.isEnabled = false
+            }
+            reader.doOnNextLayout { reader.scrollTo(0, offsets[tabIndex()]) }
+            reader.requestLayout()
+        }
+        tabs.addOnButtonCheckedListener { _, id, checked ->
+            if (checked) {
+                offsets[tabIndex()] = reader.scrollY
+                showingNotice = id == R.id.reader_notice
+                display()
+            }
+        }
+        display()
+    }
+
+    private fun tabIndex() = if (showingNotice) 1 else 0
 
     private fun back() {
-        if (selected != null && !direct) {
-            selected = null
-            showCatalog()
-        } else finish()
-    }
-
-    private fun header(title: String?, subtitle: String?) {
-        root.removeAllViews()
-        toolbar = MaterialToolbar(this)
-        toolbar.setTitle(title)
-        toolbar.setSubtitle(subtitle)
-        toolbar.setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
-        toolbar.setNavigationContentDescription(R.string.legal_back)
-        toolbar.setNavigationOnClickListener(OnClickListener { v: View? -> back() })
-        root.addView(toolbar, android.widget.LinearLayout.LayoutParams(-1, -2))
-    }
-
-    private fun showCatalog() {
+        if (!detailBack.isEnabled) {
+            finish()
+            return
+        }
+        selected = null
         detailBack.isEnabled = false
-        detail = null
-        header(getString(R.string.legal_title), getString(R.string.legal_catalog_hint))
-        val field = TextInputLayout(this)
-        field.setHint(getString(R.string.legal_search))
-        field.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE)
-        field.endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
-        val search = TextInputEditText(field.getContext())
-        search.setId(R.id.license_search)
-        search.setSingleLine(true)
-        search.setText(query)
-        field.addView(search, android.widget.LinearLayout.LayoutParams(-1, -2))
-        val searchSize = android.widget.LinearLayout.LayoutParams(-1, -2)
-        searchSize.setMargins(dp(20), dp(12), dp(20), dp(12))
-        root.addView(field, searchSize)
-        val results = FrameLayout(this)
-        list = ListView(this)
-        list.setId(R.id.license_list)
-        list.setDrawSelectorOnTop(true)
-        list.setDivider(ColorDrawable(Color.TRANSPARENT))
-        list.setDividerHeight(dp(10))
-        list.setPadding(dp(20), dp(8), dp(20), dp(20))
-        list.setClipToPadding(false)
-        results.addView(list, android.widget.FrameLayout.LayoutParams(-1, -1))
-        val empty = text(getString(R.string.legal_no_results), false)
-        empty.setGravity(Gravity.CENTER)
-        results.addView(empty, android.widget.FrameLayout.LayoutParams(-1, -1))
-        list.setEmptyView(empty)
-        root.addView(results, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
-        filter()
-        list.post(Runnable { list.setSelectionFromTop(first, top) })
-        search.addTextChangedListener(
-            object : TextWatcher {
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {}
-
-                override fun onTextChanged(
-                    s: CharSequence,
-                    start: Int,
-                    before: Int,
-                    count: Int,
-                ) {
-                    query = s.toString()
-                    first = 0
-                    top = 0
-                    filter()
-                }
-
-                override fun afterTextChanged(s: Editable?) {}
-            },
-        )
-    }
-
-    private fun filter() {
-        val needle = TextCompatibility.strip(query).lowercase()
-        val visible = ArrayList<LicensesActivity.Library>()
-        for (item in libraries) if (
-            (title(item) + " " + item.id + " " + version(item) + " " + item.license)
-                .lowercase()
-                .contains(needle)
-        )
-            visible.add(item)
-        list.setAdapter(
-            object : BaseAdapter() {
-                override fun getCount(): Int {
-                    return visible.size
-                }
-
-                override fun getItem(p: Int): Any? {
-                    return visible.get(p)
-                }
-
-                override fun getItemId(p: Int): Long {
-                    return p.toLong()
-                }
-
-                override fun getView(
-                    p: Int,
-                    recycled: View?,
-                    parent: ViewGroup?,
-                ): View {
-                    val item = visible.get(p)
-                    val card = MaterialCardView(this@LicensesActivity).apply {
-                        cardElevation = 0f
-                        strokeWidth = 0
-                        radius = dp(20).toFloat()
-                    }
-                    val body = LinearLayout(this@LicensesActivity)
-                    body.setOrientation(LinearLayout.VERTICAL)
-                    body.setPadding(dp(20), dp(16), dp(20), dp(16))
-                    card.addView(body)
-                    body.addView(text(title(item), true))
-                    val description =
-                        text(
-                            (if (TextCompatibility.isBlank(version(item))) ""
-                            else version(item) + " · ") + item.license,
-                            false,
-                        )
-                    body.addView(description)
-                    if (item.reference)
-                        body.addView(text(getString(R.string.legal_reference_only), false))
-                    return card
-                }
-            },
-        )
-        list.setOnItemClickListener { _, _, position, _ ->
-            val item = visible.getOrNull(position) ?: return@setOnItemClickListener
-            rememberList()
-            getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
-            selected = item.id
-            showDetail(item, null)
-        }
-    }
-
-    private fun showDetail(
-        item: LicensesActivity.Library,
-        saved: Bundle?,
-    ) {
-        detailBack.isEnabled = !direct
-        header(title(item), version(item))
-        val detail = SettingsTabs(this, root, saved)
-        this.detail = detail
-        val license = detail.page(R.string.legal_license_text)
-        val badge = text(item.license, true)
-        license.addView(badge)
-        if (!item.id.equals("project") && !item.id.equals("notices"))
-            license.addView(text(item.id, false))
-        val body = text(readOrError(item.asset), false)
-        body.setId(R.id.license_text)
-        body.setTextIsSelectable(true)
-        body.setTextSize(15f)
-        body.setLineSpacing(dp(4).toFloat(), 1f)
-        body.setPadding(0, dp(16), 0, dp(24))
-        license.addView(body)
-        if (!item.notice.isEmpty()) {
-            val notices = detail.page(R.string.legal_notices)
-            val notice =
-                text(
-                    if (item.notice.startsWith("legal/")) readOrError(item.notice) else item.notice,
-                    false,
-                )
-            notice.setTextIsSelectable(true)
-            notice.setTextSize(14f)
-            notice.setLineSpacing(dp(4).toFloat(), 1f)
-            notices.addView(notice)
-        }
-        detail.restore()
-    }
-
-    private fun text(
-        value: String?,
-        heading: Boolean,
-    ): MaterialTextView {
-        val text = MaterialTextView(this)
-        text.setText(value)
-        text.setTextAppearance(
-            if (heading) com.google.android.material.R.style.TextAppearance_Material3_TitleMedium
-            else com.google.android.material.R.style.TextAppearance_Material3_BodyMedium,
-        )
-        return text
-    }
-
-    private fun title(item: LicensesActivity.Library): String {
-        if (item.id.equals("project")) return getString(R.string.app_name)
-        if (item.id.equals("notices")) return getString(R.string.legal_distribution_notices)
-        return item.title
-    }
-
-    private fun version(item: LicensesActivity.Library): String {
-        return if (item.id.equals("project")) BuildConfig.VERSION_NAME else item.version
-    }
-
-    private fun library(id: String?): LicensesActivity.Library? {
-        for (item in libraries) if (item.id == id) return item
-        return null
-    }
-
-    @Throws(IOException::class)
-    private fun read(path: String): String {
-        getAssets().open(path).use { stream ->
-            return String(stream.readAllBytes(), StandardCharsets.UTF_8)
-        }
-    }
-
-    private fun readOrError(path: String): String {
-        try {
-            return read(path)
-        } catch (error: IOException) {
-            return getString(R.string.legal_load_error)
-        }
-    }
-
-    private fun rememberList() {
-        if (::list.isInitialized) {
-            first = list.getFirstVisiblePosition()
-            top = if (list.getChildCount() > 0) list.getChildAt(0).getTop() else 0
-        }
+        toolbar.menu.clear()
+        toolbar.setTitle(R.string.legal_title)
+        reader.isVisible = false
+        catalog.isVisible = true
+        catalog.doOnNextLayout { catalog.scrollTo(0, catalogOffset) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
-        if (selected == null) rememberList()
-        out.putString("license_query", query)
-        out.putInt("license_first", first)
-        out.putInt("license_top", top)
-        out.putString("library", selected)
-        detail?.save(out)
+        out.putString("query", search.text.toString())
+        out.putInt("catalogOffset", if (selected == null) catalog.scrollY else catalogOffset)
+        out.putString("library", selected?.id)
+        if (selected != null) {
+            offsets[tabIndex()] = reader.scrollY
+            out.putIntArray("offsets", offsets)
+            out.putBoolean("notice", showingNotice)
+        }
         super.onSaveInstanceState(out)
     }
 
-    private fun dp(n: Int): Int {
-        return Math.round(n * getResources().getDisplayMetrics().density)
-    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 }

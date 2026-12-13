@@ -1,15 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-  <string name="legal_title">Licenses</string>
+  <string name="legal_title">开源许可</string>
   <string name="legal_catalog_hint">Choose a component for details</string>
-  <string name="legal_search">Search libraries</string>
-  <string name="legal_back">Back</string>
-  <string name="legal_license_text">License</string>
-  <string name="legal_notices">Notices</string>
-  <string name="legal_no_results">No matching libraries</string>
-  <string name="legal_load_error">Unable to load the license file.</string>
-  <string name="legal_reference_only">API reference only · not bundled</string>
-  <string name="legal_distribution_notices">Distribution notices</string>
+  <string name="legal_search">搜索库</string>
+  <string name="legal_back">返回</string>
+  <string name="legal_license_text">许可正文</string>
+  <string name="legal_notices">署名与声明</string>
+  <string name="legal_no_results">没有匹配的库</string>
+  <string name="legal_load_error">无法打开许可文件。</string>
+  <string name="legal_reference_only">仅供参考，未随应用分发</string>
+  <string name="legal_distribution_notices">第三方声明</string>
   <string name="app_name">Galaxy Camera Tools</string>
   <string name="tab_camera">相机</string>
   <string name="tab_raw">Expert RAW</string>

@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
             R.string.guard_summary,
             com.google.android.material.R.style.TextAppearance_Material3_BodySmall,
         )
+        addMaterialYouCard(info)
         val licenses =
             MaterialButton(
                 this,

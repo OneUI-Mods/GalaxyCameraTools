@@ -1,15 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-  <string name="legal_title">Licenses</string>
+  <string name="legal_title">오픈소스 라이선스</string>
   <string name="legal_catalog_hint">Choose a component for details</string>
-  <string name="legal_search">Search libraries</string>
-  <string name="legal_back">Back</string>
-  <string name="legal_license_text">License</string>
-  <string name="legal_notices">Notices</string>
-  <string name="legal_no_results">No matching libraries</string>
-  <string name="legal_load_error">Unable to load the license file.</string>
-  <string name="legal_reference_only">API reference only · not bundled</string>
-  <string name="legal_distribution_notices">Distribution notices</string>
+  <string name="legal_search">라이브러리 검색</string>
+  <string name="legal_back">뒤로</string>
+  <string name="legal_license_text">라이선스 전문</string>
+  <string name="legal_notices">저작권 및 고지</string>
+  <string name="legal_no_results">일치하는 라이브러리가 없습니다</string>
+  <string name="legal_load_error">라이선스를 열 수 없습니다.</string>
+  <string name="legal_reference_only">참조 전용 · 앱에 포함되지 않음</string>
+  <string name="legal_distribution_notices">서드 파티 고지</string>
   <string name="app_name">Galaxy Camera Tools</string>
   <string name="tab_camera">카메라</string>
   <string name="tab_raw">Expert RAW</string>
