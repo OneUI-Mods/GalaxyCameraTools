@@ -22,7 +22,6 @@ import androidx.core.view.WindowInsetsCompat.Type
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textview.MaterialTextView
@@ -43,7 +42,6 @@ class MainActivity : AppCompatActivity() {
         }
 
     public override fun onCreate(saved: Bundle?) {
-        DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(saved)
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false)
         val root = LinearLayout(this)
