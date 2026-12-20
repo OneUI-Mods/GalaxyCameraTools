@@ -192,19 +192,26 @@ wait_for_provider() {
 }
 
 camera_devices_missing() {
-    local dump
     command -v timeout >/dev/null 2>&1 && command -v dumpsys >/dev/null 2>&1 || return 1
     begin_wait 10
     while :; do
-        # タイムアウトや形式の違いを「0 台」と誤認しない。
-        dump=$(timeout 5 dumpsys media.camera 2>/dev/null) || return 1
-        printf '%s\n' "$dump" | awk '
+        # 大きな出力をコマンド引数にせず、末尾のマーカーで dumpsys の成否を判定する。
+        {
+            if timeout 5 dumpsys media.camera 2>/dev/null; then
+                # 出力の末尾に改行がなくてもマーカーを独立した行にする。
+                echo
+                echo "__GCT_DUMP_OK__"
+            else
+                echo "__GCT_DUMP_FAILED__"
+            fi
+        } | awk '
+            { last = $0 }
             /DUMP TIMEOUT/ { failed = 1 }
             sub(/^[[:space:]]*Number of camera devices:[[:space:]]*/, "") {
                 n++
                 zero = /^0[[:space:]]*$/
             }
-            END { exit (failed || n != 1 || !zero) }
+            END { exit (last != "__GCT_DUMP_OK__" || failed || n != 1 || !zero) }
         ' || return 1
         wait_tick || return 0
     done

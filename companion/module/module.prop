@@ -1,6 +1,6 @@
 id=galaxy_camera_tools_skip_tele_3x
 name=Galaxy Camera Tools - S26 Ultra 3x Skip HAL Companion
-version=v0.2.42
-versionCode=2
+version=v0.2.43
+versionCode=3
 author=ryuya-dev
 description=Enables dynamic 3x telephoto lens skipping on Galaxy S26 Ultra when toggled in Galaxy Camera Tools or Camera Assistant, while keeping stock HAL behavior when disabled.
