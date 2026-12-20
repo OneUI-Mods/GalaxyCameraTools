@@ -23,7 +23,7 @@
   <string name="video_summary">Samsungが対応する120fpsの録画設定を、通常の動画モードでも選べるようにします。プロ動画モードの設定は維持します。</string>
   <string name="video_limits">120fpsはカメラ側に対応する録画経路がある解像度・レンズに限ります。この版は背面のFHD・UHDを対象にします。8K・HD・前面・特殊な画面比率は、録画経路を確認できるまで追加しません。</string>
   <string name="raw_title">レンズの切り替えを滑らかにする</string>
-  <string name="raw_summary">画角を拡大・縮小し、新しいレンズのプレビューへ滑らかにつなぎます。更新後に純正カメラを一度開くと、そのズームカーブと時間を使います。プレビューを取得できないときは通常の切り替えへ戻ります。</string>
+  <string name="raw_summary">画角を拡大・縮小しながら、新しいレンズの映像へ滑らかに切り替えます。プレビューを取得できないときは通常の切り替えに戻ります。</string>
   <string name="raw_hint">レンズの変更時に適用します。前面・背面や解像度の変更で既に動く純正のアニメーションは維持します。</string>
   <string name="apply_hint">Camera Assistantとこのアプリのスイッチは連動します。カメラの設定を変えた後は、録画・撮影を終了し、カメラを強制停止してから開き直すと選択肢を更新できます。</string>
   <string name="setup_title">モジュールの設定</string>
@@ -47,7 +47,7 @@
   <string name="camera2_title">Camera2の追加レンズを公開</string>
   <string name="camera2_summary">Vectorで選択した一般のカメラアプリへ、対応する追加の背面カメラIDを公開します。使うカメラアプリをモジュールの対象に追加し、そのアプリを開き直してください。カメラ権限は必要です。非対応の解像度やfpsは追加しません。アプリ側にレンズ選択がない場合もあります。</string>
     <string name="lens_motion_title">レンズ切り替えを滑らかにする</string>
-    <string name="lens_motion_summary">写真・動画のレンズ切り替えに加減速を加えます。スーパー手ブレ補正・水平ロックにも対応します。写真プレビューの60fpsもONにすると、新しいレンズの映像が届くまで直前の映像を60fpsで拡大・縮小します。動く被写体は一時的に止まって見えることがあります。</string>
+    <string name="lens_motion_summary">写真・動画モードで、画面の更新に合わせて対数カーブでズームし、レンズを滑らかに切り替えます。スーパー手ブレ補正・水平ロックにも対応します。</string>
 <string name="light_preview_title">写真プレビューを軽くする</string>
 <string name="light_preview_summary">対応する範囲でプレビューの解像度を下げ、描画の負荷を抑えます。カメラを開き直すと反映されます。保存する写真・動画の解像度は維持します。</string>
 <string name="lens_motion_section">レンズ切り替えの動き</string>

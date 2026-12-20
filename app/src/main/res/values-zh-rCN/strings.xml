@@ -23,7 +23,7 @@
   <string name="video_summary">将Samsung支持的120fps录像选项添加到普通录像模式，保留专业录像的设置。</string>
   <string name="video_limits">120fps仅限相机支持的分辨率和镜头。本版本面向后置FHD和UHD。在确认支持的录像流程前，不添加8K、HD、前置及特殊画面比例。</string>
   <string name="raw_title">平滑切换镜头</string>
-  <string name="raw_summary">缩放视角并平滑衔接新镜头的实时预览。更新后先打开一次三星相机，即可使用其缩放曲线和时长。无法获取预览时恢复普通切换。</string>
+  <string name="raw_summary">缩放视角的同时平滑过渡到新镜头的实时预览。无法获取预览时恢复普通切换。</string>
   <string name="raw_hint">适用于镜头更换。保留前后摄像头及分辨率切换已有的动画。</string>
   <string name="apply_hint">Camera Assistant与本应用的开关同步。更改相机设置后，请结束拍摄，强行停止相机并重新打开，以刷新录像选项。</string>
   <string name="setup_title">模块设置</string>
@@ -47,7 +47,7 @@
   <string name="camera2_title">显示Camera2附加镜头</string>
   <string name="camera2_summary">向Vector中选定的普通相机应用显示支持的附加后置相机ID。将相机应用加入模块范围后重新启动。仍需相机权限。不会添加不支持的分辨率或帧率。应用自身可能不提供镜头选择。</string>
     <string name="lens_motion_title">平滑切换镜头</string>
-    <string name="lens_motion_summary">为照片和视频的镜头切换添加缓动，支持超级防抖和水平锁定。同时开启照片预览60fps时，在新镜头画面准备期间以60fps缩放上一帧。移动的主体可能短暂停住。</string>
+    <string name="lens_motion_summary">在照片和视频模式下，变焦倍率沿对数曲线变化，并与屏幕刷新同步，让镜头切换更流畅。支持超级防抖和水平锁定。</string>
 <string name="light_preview_title">降低照片预览负载</string>
 <string name="light_preview_summary">使用较低的受支持预览分辨率以降低绘制负载。重新打开相机后生效。保留照片和视频的保存分辨率。</string>
 <string name="lens_motion_section">镜头切换</string>

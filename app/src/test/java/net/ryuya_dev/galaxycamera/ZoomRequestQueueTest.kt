@@ -9,6 +9,25 @@ import org.junit.Test
 
 open class ZoomRequestQueueTest {
     @Test
+    fun roundedTargetIsWrittenAgainBeforeCompletionEvenOnTheSamePreviewFrame() {
+        val events = mutableListOf<String>()
+        val pacer = ZoomWritePacer()
+        val queue = ZoomRequestQueue(
+            Executor { it.run() },
+            ZoomRequestQueue.Writer { events.add("write $it") },
+            Runnable { events.add("complete") },
+            Consumer { fail(it.toString()) },
+        )
+        // 表示の丸めで最後の一つ前も目標倍率になる場合を再現する。
+        for (finished in listOf(false, true)) {
+            val value = Math.round(LensMotionTiming.zoomAt(1f, 2f, if (finished) 1f else 0.99f) * 1000f)
+            val now = if (finished) 294_000_000L else 291_060_000L
+            if (pacer.accept(value, now, finished, true, 12)) queue.submit(value, finished)
+        }
+        assertEquals(listOf("write 2000", "write 2000", "complete"), events)
+    }
+
+    @Test
     open fun pendingFramesCollapseToTheLatestValueAndFinishAfterItIsWritten() {
         val tasks = ArrayDeque<Runnable?>()
         val writes = ArrayList<Int?>()

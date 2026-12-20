@@ -23,7 +23,7 @@
   <string name="video_summary">Adds Samsung-supported 120 fps recording choices to normal Video mode. Pro Video remains unchanged.</string>
   <string name="video_limits">120 fps is limited to resolutions and lenses supported by the camera pipeline. This build targets rear FHD and UHD. 8K, HD, front cameras and special aspect ratios are not added without a supported recording path.</string>
   <string name="raw_title">Smooth lens switching</string>
-  <string name="raw_summary">Animates lens field of view and hands off to the new live preview. Open Samsung Camera once after updating to use its zoom curves and timing. An unavailable preview falls back to normal switching.</string>
+  <string name="raw_summary">Zooms and fades into the new lens preview. If the preview is unavailable, Expert RAW switches lenses normally.</string>
   <string name="raw_hint">Applies to lens changes. Existing front/rear and resolution animations keep their native behavior.</string>
   <string name="apply_hint">Camera Assistant and this app share the same switches. After changing Camera settings, force stop Camera and open it again to refresh its recording choices. Finish any recording or capture first.</string>
   <string name="setup_title">Module setup</string>
@@ -47,7 +47,7 @@
   <string name="camera2_title">Expose additional Camera2 lenses</string>
   <string name="camera2_summary">Makes supported additional rear camera IDs visible in ordinary camera apps selected in Vector. Enable the module for each camera app, then restart that app. Camera permission is still required. This does not add unsupported resolutions or frame rates, and apps may not offer a lens selector.</string>
     <string name="lens_motion_title">Smooth lens switching</string>
-    <string name="lens_motion_summary">Eases photo and video lens changes, including Super Steady and horizontal lock. With the 60fps photo preview option enabled, photo transitions also animate the previous frame at 60fps while the new lens becomes ready. Moving subjects can briefly appear still.</string>
+    <string name="lens_motion_summary">In Photo and Video modes, zoom follows a logarithmic curve in sync with the display for smoother lens switching. Supports Super Steady and horizon lock.</string>
 <string name="light_preview_title">Lighter photo preview</string>
 <string name="light_preview_summary">Uses a lower, supported preview resolution to reduce rendering load. Open the camera again to apply. Saved photo and video resolutions are unchanged.</string>
 <string name="lens_motion_section">Lens switching</string>

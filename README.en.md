@@ -21,12 +21,12 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 | Shutter sound | Show the stock Shutter sound switch in Samsung Camera settings and remove forced playback on supported builds |
 | Photo preview | Request 60 fps for supported normal photo previews and return to stock rates during thermal protection |
 | Lighter photo preview | Lower the preview resolution for supported rear-camera photos while preserving saved photo resolution |
-| Samsung Camera lens switching | Add slightly slower easing to transitions in photo, video, Super Steady, and horizon lock modes |
+| Samsung Camera lens switching | Zoom smoothly in the live preview in Photo and Video modes, including Super Steady and horizon lock |
 | 120 fps in normal video | Add supported rear-camera FHD and UHD recording options to normal Video mode |
 | Ultrawide light | Use the stock flash and video light with the rear ultrawide lens |
 | Focus lock during flash | Hold the pre-flash focus position and restore autofocus after capture or cancellation |
 | Quick Panel torch | Control the torch while using the rear camera in photo or normal video mode |
-| Expert RAW lens switching | Scale the previous image to match Samsung Camera’s zoom curve and duration until the new lens image appears |
+| Expert RAW lens switching | Fade into the new lens preview while zooming in or out |
 | Camera2 in third-party apps | Select additional rear lenses in supported camera apps |
 
 ## Installation and use
@@ -55,8 +55,9 @@ The five supported languages are English (`en`), Japanese (`ja`), Korean (`ko`),
 ### Feature settings
 
 - **Shutter sound** is controlled in Samsung Camera settings. First enable “Unlock shutter sound setting” on the Camera tab, then turn “Shutter sound” on or off in Samsung Camera.
-- **Lens switching** can be adjusted independently on the Camera and Expert RAW tabs using “Smooth lens switching”. After updating, open Samsung Camera once before using Expert RAW.
-- **60 fps photo preview** works independently of smooth lens switching. With both Samsung Camera options enabled for rear photos, the previous image scales at 60 fps until the new lens image appears. When upgrading from a version that combined these settings, Samsung Camera’s lens switching option inherits the old 60 fps setting once.
+- **Lens switching** can be adjusted independently on the Camera and Expert RAW tabs using “Smooth lens switching”.
+- Samsung Camera adjusts zoom along a logarithmic curve in sync with the display. If you tap another lens mid-transition, the zoom continues from the current magnification toward the new lens.
+- Lens switching works even with **60 fps photo preview** off. When upgrading from a version that combined these settings, Samsung Camera’s lens switching option inherits the old 60 fps setting once.
 - **Additional Camera2 lenses** require camera permission. Grant it to the target app and reopen the app. If the choices do not appear the first time, reopen it again. Close and reopen the active camera after changing settings. Apps without a lens selector cannot select these lenses.
 
 ### First unlock after boot
@@ -74,7 +75,6 @@ Galaxy Camera Tools groups analysis results by generation based on version and u
 ## Limitations and checks before use
 
 - 120 fps covers supported rear-camera FHD/UHD 16:9 configurations. It is not added to 8K, HD, front-camera, or unusual-aspect-ratio modes. Saved video with audio has been checked, but long-recording limits and heat depend on the stock camera and device.
-- Photo transitions temporarily reuse the preceding image, so moving subjects may briefly appear frozen. This does not make every sensor-capture path run at 60 fps. Capture failure falls back to the original transition.
 - 60 fps photo preview is limited to supported image sizes. Front-camera use and rear-lens transitions can still run at 30 fps. Darkness, temperature, and camera processing also affect the actual rate. Samsung's thermal protections remain enabled.
 - **Lighter photo preview** lowers the preview resolution of supported rear normal-photo modes. Display detail decreases while saved photo resolution stays the same. Reopen the camera to apply it.
 - Flash focus lock holds the position from before illumination. Refocus before shooting if the subject moves. Normal autofocus is preserved.

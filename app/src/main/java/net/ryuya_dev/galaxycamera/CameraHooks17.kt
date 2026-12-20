@@ -19,7 +19,6 @@ import android.os.SystemClock
 import android.util.Pair
 import android.util.Range
 import android.util.Size
-import android.view.SurfaceView
 import net.ryuya_dev.galaxycamera.compat.CameraDexResolvers
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import io.github.libxposed.api.XposedInterface.Chain
@@ -33,7 +32,6 @@ import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.BiConsumer
-import java.util.function.Consumer
 import kotlin.concurrent.Volatile
 import kotlin.jvm.Synchronized
 import kotlin.math.log
@@ -58,7 +56,6 @@ class CameraHooks17(runtime: HostRuntime) {
     @Volatile private var thermalStatus: Int = 0
     private var nextStatisticsRead: Long = 0
     @Volatile private var focusSamples: BiConsumer<Any?, TotalCaptureResult?>? = null
-    @Volatile private var zoomSamples: Consumer<TotalCaptureResult?>? = null
     @Volatile private var pauseListener: Runnable? = null
     private val physicalFpsSupport: MutableMap<String?, Boolean?> =
         ConcurrentHashMap<String?, Boolean?>()
@@ -222,8 +219,6 @@ class CameraHooks17(runtime: HostRuntime) {
                         chain!!.getArgs().get(0) as TotalCaptureResult?
                     measure(result!!)
                     if (focusSamples != null) focusSamples!!.accept(chain!!.getThisObject(), result)
-                    val zoom: Consumer<TotalCaptureResult?>? = zoomSamples
-                    if (zoom != null) zoom.accept(result)
                 }
                 value
             },
@@ -247,28 +242,13 @@ class CameraHooks17(runtime: HostRuntime) {
         focusSamples = listener
     }
 
-    fun onZoomResult(listener: Consumer<TotalCaptureResult?>?) {
-        zoomSamples = listener
-    }
-
     fun onPause(listener: Runnable) {
         pauseListener = listener
-    }
-
-    fun highRatePreviewActive(): Boolean {
-        return thermalStatus < 3 && reportedHeat == 0 && reportedHighRate
     }
 
     fun thermalZoomLimited(): Boolean =
         thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE || sampledHeat > 0 ||
             (rt.configured(ConfigProvider.FPS) && reportedHeat > 0)
-
-    @Throws(ReflectiveOperationException::class)
-    fun previewSurface(): SurfaceView? {
-        val current = activity.get()
-        if (current == null) return null
-        return Reflect.get(Reflect.get(Reflect.get(current, "f")!!, "g")!!, "d") as SurfaceView?
-    }
 
     fun rearCamera(): Boolean {
         val current = activity.get()

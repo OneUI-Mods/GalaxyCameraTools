@@ -3,7 +3,6 @@ package net.ryuya_dev.galaxycamera
 import android.animation.Animator
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
-import android.hardware.camera2.TotalCaptureResult
 import android.os.Handler
 import android.view.Choreographer
 import android.view.Choreographer.FrameCallback
@@ -18,43 +17,27 @@ import java.util.ArrayList
 import java.util.concurrent.Executor
 import java.util.function.Consumer
 import kotlin.concurrent.Volatile
-import kotlin.jvm.JvmField
 import kotlin.math.max
 import org.json.JSONException
 
-/** 表示時刻に合わせて純正ズームカーブを参照し、遅れた要求の蓄積を防ぐ。 */
-class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
-    private val runtime: HostRuntime
-    private val camera: CameraHooks17
-    private val selecting: ThreadLocal<PhotoZoomTiming17.Selection?> =
-        ThreadLocal<PhotoZoomTiming17.Selection?>()
+/** 写真と動画のライブ映像を表示に同期してズームし、未処理の要求は最新の倍率にまとめる。 */
+class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: CameraHooks17) {
+    private val selecting = ThreadLocal<Selection?>()
     private var nativeStep: Constructor<*>? = null
     private var settingKey: Class<*>? = null
     private var zoomKey: Any? = null
-    @Volatile private var motion: PhotoZoomTiming17.Motion? = null
-    private var nativeAnimator: WeakReference<ValueAnimator?> = WeakReference<ValueAnimator?>(null)
-
-    init {
-        this.runtime = runtime
-        this.camera = camera
-    }
+    @Volatile private var motion: Motion? = null
+    private var nativeAnimator = WeakReference<ValueAnimator?>(null)
 
     @Throws(Exception::class)
     fun install() {
         runtime.onReloadReady { motion == null }
         camera.onPause {
+            selecting.get()?.cancelled = true
             motion?.stop()
             nativeAnimator.get()?.cancel()
             nativeAnimator.clear()
         }
-        camera.onZoomResult(
-            Consumer { result: TotalCaptureResult? ->
-                val active: PhotoZoomTiming17.Motion? = motion
-                val transition: PhotoPreviewTransition17? =
-                    if (active == null) null else active.display
-                if (transition != null) transition.observe(result!!)
-            }
-        )
         val zoomView =
             DexSymbols.findClass(
                 "com.sec.android.app.camera.layer.keyscreen.zoom.ZoomView",
@@ -65,9 +48,9 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             zoomView,
             "initialize",
             object : ModernHook.Callback() {
-                override fun afterHookedMethod(parameter: ModernHook.Param) {
+                override fun afterHookedMethod(param: ModernHook.Param) {
                     try {
-                        val source = Reflect.get(parameter.thisObject!!, "k")
+                        val source = Reflect.get(param.thisObject!!, "k")
                         val curves =
                             StockZoomCurves.encode(
                                 (Reflect.get(source!!, "a") as MutableMap<*, *>?)!!
@@ -110,16 +93,16 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
         ModernHook.hookAllConstructors(
             stepType,
             object : ModernHook.Callback() {
-                override fun afterHookedMethod(parameter: ModernHook.Param) {
+                override fun afterHookedMethod(param: ModernHook.Param) {
                     val selection = selecting.get()
                     if (
                         selection != null &&
-                            parameter.args[0] === selection.view &&
-                            parameter.args[3] as Int == 1
+                            param.args[0] === selection.view &&
+                            param.args[3] as Int == 1
                     ) {
-                        selection.runner = parameter.thisObject as Runnable?
-                        selection.generation = parameter.args[1] as Long
-                        selection.points = parameter.args[2] as ArrayList<*>?
+                        selection.runner = param.thisObject as Runnable?
+                        selection.generation = param.args[1] as Long
+                        selection.points = param.args[2] as ArrayList<*>?
                     }
                 }
             },
@@ -129,10 +112,10 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             zoomView,
             "x2",
             object : ModernHook.Callback() {
-                override fun beforeHookedMethod(call: ModernHook.Param) {
+                override fun beforeHookedMethod(param: ModernHook.Param) {
                     val active = selecting.get()
-                    if (active != null && active.view === call.thisObject && active.steady)
-                        call.setResult(true)
+                    if (active != null && active.view === param.thisObject && active.steady)
+                        param.setResult(true)
                 }
             },
         )
@@ -143,86 +126,64 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             Animator::class.java,
             object : ModernHook.Callback() {
                 @Throws(Exception::class)
-                override fun beforeHookedMethod(call: ModernHook.Param) {
-                    val active = selecting.get()
-                    val patternPrefix0 =
-                        active == null ||
-                            Reflect.get(call.thisObject!!, "b") !== active.view ||
-                            Reflect.get(call.thisObject!!, "a") as Int != 0
-                    val animator = if (!patternPrefix0) call.args[0] as? ValueAnimator else null
-                    if (patternPrefix0 || animator == null) return
-                    animator.setDuration(
-                        LensMotionTiming.duration(animator.getDuration().toInt()).toLong()
-                    )
-                    animator.setInterpolator(
-                        TimeInterpolator { fraction: Float ->
-                            LensMotionTiming.phase(fraction)
-                        }
-                    )
-                    nativeAnimator = WeakReference<ValueAnimator?>(animator)
+                override fun beforeHookedMethod(param: ModernHook.Param) {
+                    val active = selecting.get() ?: return
+                    val listener = param.thisObject ?: return
+                    if (Reflect.get(listener, "b") !== active.view || Reflect.get(listener, "a") != 0) return
+                    val animator = param.args[0] as? ValueAnimator ?: return
+                    animator.duration = LensMotionTiming.duration(animator.duration.toInt()).toLong()
+                    animator.interpolator = TimeInterpolator { LensMotionTiming.phase(it) }
+                    nativeAnimator = WeakReference(animator)
                     ModernHook.log(
-                        ("Lens motion: native animator; mode=" +
-                            active.mode +
-                            "; steady=" +
-                            active.steady +
-                            "; duration=" +
-                            animator.getDuration())
+                        "Lens motion: native animator; mode=${active.mode}; steady=${active.steady}; " +
+                            "duration=${animator.duration}"
                     )
                 }
             },
         )
-        ModernHook.deoptimize(
-            Reflect.method(
-                zoomView,
-                "H2",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            )!!
-        )
+        val selectLens =
+            Reflect.method(zoomView, "H2", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)!!
+        ModernHook.deoptimize(selectLens)
         ModernHook.aroundMethod(
-            Reflect.method(
-                zoomView,
-                "H2",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            )!!,
-            ModernHook.Around { chain: Chain? ->
-                motion?.cancelForReplacement()
+            selectLens,
+            ModernHook.Around { chain: Chain ->
                 val mode = camera.mode()
+                val view = chain.thisObject as View
+                val previousZoom = motion?.let { active ->
+                    val zoom = active.cancelForReplacement()
+                    zoom.takeIf { active.selection.view === view && active.selection.mode == mode }
+                }
                 if (!runtime.enabled(ConfigProvider.LENS_MOTION) || (mode != 0 && mode != 1))
-                    return@Around chain!!.proceed()
-                val view: View? = chain!!.getThisObject() as View?
-                val steady: Boolean =
-                    mode == 1 && "SUPER_STEADY" == Reflect.get(view!!, "f").toString()
-                val selection = PhotoZoomTiming17.Selection(view!!, mode, steady)
+                    return@Around chain.proceed()
+                val steady = mode == 1 && "SUPER_STEADY" == Reflect.get(view, "f").toString()
+                val selection = Selection(view, mode, steady)
                 selecting.set(selection)
-                var result: Any?
-                try {
+                val result = try {
                     camera.beginZoomMeasurement()
-                    result = chain!!.proceed()
+                    chain.proceed()
                 } finally {
                     selecting.remove()
                 }
                 // カーブがない遷移は純正の ValueAnimator が処理する。
-                if (selection.runner != null) {
+                val runner = selection.runner
+                if (runner == null || selection.cancelled) return@Around result
+                try {
+                    val next = Motion(selection, previousZoom)
+                    runtime.guard.arm()
+                    selection.generation++
+                    next.generationField.setInt(view, selection.generation.toInt())
+                    next.nativeHandler.removeCallbacks(runner)
+                    motion = next
                     try {
-                        val next = Motion(selection)
-                        (Reflect.get(selection.view, "I") as Handler).removeCallbacks(
-                            selection!!.runner!!
-                        )
-                        runtime.guard.arm()
-                        selection.generation++
-                        Reflect.field(selection.view.javaClass, "l")!!.setInt(
-                            selection.view,
-                            selection.generation.toInt(),
-                        )
-                        motion = next
                         next.start()
-                    } catch (error: ReflectiveOperationException) {
-                        ModernHook.log("Photo zoom: retaining native timing: " + error)
-                    } catch (error: IllegalArgumentException) {
-                        ModernHook.log("Photo zoom: retaining native timing: " + error)
+                    } catch (error: Throwable) {
+                        next.returnToNative()
+                        runtime.fail(error)
                     }
+                } catch (error: ReflectiveOperationException) {
+                    ModernHook.log("Photo zoom: retaining native timing: " + error)
+                } catch (error: IllegalArgumentException) {
+                    ModernHook.log("Photo zoom: retaining native timing: " + error)
                 }
                 result
             },
@@ -231,69 +192,57 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             zoomView,
             "clear",
             object : ModernHook.Callback() {
-                override fun beforeHookedMethod(parameter: ModernHook.Param) {
-                    if (motion != null && motion!!.selection.view === parameter.thisObject)
-                        motion!!.stop()
+                override fun beforeHookedMethod(param: ModernHook.Param) {
+                    selecting.get()?.takeIf { it.view === param.thisObject }?.cancelled = true
+                    motion?.takeIf { it.selection.view === param.thisObject }?.stop()
                 }
             },
         )
         runtime.onChanged(
             Runnable {
                 if (!runtime.enabled(ConfigProvider.LENS_MOTION)) {
-                    if (motion != null) motion!!.returnToNative()
+                    motion?.returnToNative()
                     val current = nativeAnimator.get()
                     if (current != null && current.isRunning()) current.end()
-                } else if (
-                    !runtime.enabled(ConfigProvider.FPS) &&
-                        motion != null &&
-                        motion!!.display != null
-                ) {
-                    motion!!.returnToNative()
                 }
             }
         )
     }
 
-    private class Selection(view: View, mode: Int, steady: Boolean) {
-        @JvmField val view: View
-        @JvmField val mode: Int
-        @JvmField val steady: Boolean
-        @JvmField var runner: Runnable? = null
-        @JvmField var points: ArrayList<*>? = null
-        @JvmField var generation: Long = 0
-
-        init {
-            this.view = view
-            this.mode = mode
-            this.steady = steady
-        }
+    private class Selection(val view: View, val mode: Int, val steady: Boolean) {
+        var runner: Runnable? = null
+        var points: ArrayList<*>? = null
+        var generation = 0L
+        var cancelled = false
     }
 
-    private inner class Motion(selection: PhotoZoomTiming17.Selection) : FrameCallback {
-        @JvmField val selection: PhotoZoomTiming17.Selection
-        @JvmField val curve: MutableList<ZoomCurve.Point?> = ArrayList<ZoomCurve.Point?>()
-        @JvmField val settings: Any
-        @JvmField val nativeHandler: Handler
-        @JvmField val duration: Int
-        @JvmField val nativeDuration: Int
-        @JvmField val generationField: Field
-        @JvmField val runningField: Field
-        @JvmField val writeZoom: Method
-        @JvmField val updateButtons: Method
-        @JvmField val updateLabel: Method
-        @JvmField val requests: ZoomRequestQueue
-        @JvmField var started: Long = 0
-        @JvmField var frames: Int = 0
-        @JvmField @Volatile var stopped: Boolean = false
-        @JvmField @Volatile var display: PhotoPreviewTransition17? = null
-        @JvmField @Volatile var appliedZoom: Int = Int.MIN_VALUE
+    private inner class Motion(val selection: Selection, previousZoom: Float?) : FrameCallback {
+        private val choreographer = Choreographer.getInstance()
+        private val curve = ArrayList<ZoomCurve.Point?>()
+        private val settings: Any
+        val nativeHandler: Handler
+        val generationField: Field
+        private val runningField: Field
+        private val fromZoom: Float
+        private val toZoom: Float
+        private val target: Int
+        private var currentZoom: Float
+        private val duration: Int
+        private val nativeDuration: Int
+        private val writeZoom: Method
+        private val updateButtons: Method
+        private val updateLabel: Method
+        private val completion: Runnable
+        private val requests: ZoomRequestQueue
+        private var started = 0L
+        private var frames = 0
+        @Volatile private var stopped = false
         @Volatile private var cameraWrites = 0
         private var thermalPaced = false
         private val writePacer = ZoomWritePacer()
 
         init {
-            this.selection = selection
-            for (point in selection.points!!) {
+            for (point in requireNotNull(selection.points)) {
                 curve.add(
                     ZoomCurve.Point(
                         Reflect.get(point, "a") as Float,
@@ -302,34 +251,35 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 )
             }
             nativeDuration = ZoomCurve.duration(curve)
-            duration = LensMotionTiming.duration(nativeDuration)
-            require(!(nativeDuration <= 0 || nativeDuration > 3000)) { "Unknown curve duration" }
-            settings = (Reflect.get(Reflect.get(selection.view, "b")!!, "d"))!!
-            nativeHandler = (Reflect.get(selection.view, "I") as Handler?)!!
-            generationField = (Reflect.field(selection.view.javaClass, "l"))!!
-            runningField = (Reflect.field(selection.view.javaClass, "p"))!!
-            writeZoom =
-                (Reflect.method(
-                    settings.javaClass,
-                    "V",
-                    Int::class.javaPrimitiveType,
-                    settingKey,
-                ))!!
-            updateButtons =
-                (Reflect.method(selection.view.javaClass, "C2", Int::class.javaPrimitiveType))!!
-            updateLabel =
-                (Reflect.method(selection.view.javaClass, "N2", Int::class.javaPrimitiveType))!!
+            require(nativeDuration in 1..3000) { "Unknown curve duration" }
+            // 純正カーブの中間点と待ち時間は、純正処理に戻す場合だけ使う。
+            toZoom = curve.last()!!.zoom
+            fromZoom = LensMotionTiming.startZoom(curve.first()!!.zoom, toZoom, previousZoom)
+            currentZoom = fromZoom
+            target = Math.round(toZoom * 1000f)
+            duration = LensMotionTiming.durationForZoom(fromZoom, toZoom)
+            val view = selection.view
+            val presenter = requireNotNull(Reflect.get(view, "b"))
+            settings = requireNotNull(Reflect.get(presenter, "d"))
+            nativeHandler = requireNotNull(Reflect.get(view, "I") as? Handler)
+            val completionHandler = requireNotNull(Reflect.get(view, "L") as? Handler)
+            completion = requireNotNull(Reflect.get(view, "S") as? Runnable)
+            generationField = Reflect.field(view.javaClass, "l")!!
+            runningField = Reflect.field(view.javaClass, "p")!!
+            writeZoom = Reflect.method(settings.javaClass, "V", Int::class.javaPrimitiveType, settingKey)!!
+            updateButtons = Reflect.method(view.javaClass, "C2", Int::class.javaPrimitiveType)!!
+            updateLabel = Reflect.method(view.javaClass, "N2", Int::class.javaPrimitiveType)!!
             requests =
                 ZoomRequestQueue(
-                    Executor { r: Runnable? -> nativeHandler.post(r!!) },
+                    Executor { nativeHandler.post(it) },
                     ZoomRequestQueue.Writer { value: Int ->
-                        if (!stopped && value != appliedZoom) {
+                        if (!stopped) {
                             writeZoom.invoke(settings, value, zoomKey)
-                            appliedZoom = value
                             cameraWrites++
                         }
                     },
-                    Runnable { runtime.main.post(Runnable { this.complete() }) },
+                    // 最終倍率が書き込まれてから、純正のハンドラーで世代を確認して完了する。
+                    Runnable { completionHandler.post { complete() } },
                     Consumer { error: Exception? ->
                         runtime.main.post(
                             Runnable {
@@ -347,127 +297,57 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 generationField.getInt(selection.view).toLong() == selection.generation &&
                 runningField.getBoolean(selection.view)
 
-        fun start() {
-            if (
-                selection.mode == 0 &&
-                    runtime.enabled(ConfigProvider.FPS) &&
-                    !camera.thermalZoomLimited() &&
-                    camera.highRatePreviewActive() &&
-                    camera.rearCamera()
-            ) {
-                val target = Math.round(curve.last()!!.zoom * 1000)
-                val transition =
-                    try {
-                        PhotoPreviewTransition17(
-                            runtime,
-                            camera.previewSurface(),
-                            curve.first()!!.zoom,
-                            curve.last()!!.zoom,
-                            Runnable {
-                                if (stopped || !isCurrentGeneration()) {
-                                    stop()
-                                    return@Runnable
-                                }
-                                requests.submit(target, true)
-                            },
-                        )
-                    } catch (unavailable: IllegalArgumentException) {
-                        null
-                    } catch (unavailable: ReflectiveOperationException) {
-                        null
-                    }
-                if (transition != null) {
-                    display = transition
-                    transition.capture(
-                        Runnable {
-                            if (stopped || !isCurrentGeneration()) {
-                                stop()
-                                return@Runnable
-                            }
-                            requests.submit(target, false)
-                            startFrames()
-                        },
-                        Runnable {
-                            if (stopped || !isCurrentGeneration()) {
-                                stop()
-                                return@Runnable
-                            }
-                            display = null
-                            startFrames()
-                        },
-                    )
-                    return
-                }
-                ModernHook.log("Photo display handoff: native fallback")
+        private fun canContinue(): Boolean {
+            if (stopped) return false
+            if (!isCurrentGeneration()) {
+                stop()
+                return false
             }
-            startFrames()
+            if (!runtime.enabled(ConfigProvider.LENS_MOTION) || camera.mode() != selection.mode) {
+                returnToNative()
+                return false
+            }
+            return true
         }
 
-        fun startFrames() {
+        private fun updateUi(value: Int) {
+            updateButtons.invoke(selection.view, value)
+            updateLabel.invoke(selection.view, value)
+        }
+
+        fun start() {
             started = System.nanoTime()
-            Choreographer.getInstance().postFrameCallback(this)
+            choreographer.postFrameCallback(this)
             ModernHook.log(
-                ("Lens motion: eased curve, display synchronized; mode=" +
-                    selection.mode +
-                    "; steady=" +
-                    selection.steady +
-                    "; duration=" +
-                    duration +
-                    "; startNanos=" +
-                    started)
+                "Lens motion: live zoom; mode=${selection.mode}; steady=${selection.steady}; " +
+                    "duration=$duration; startNanos=$started"
             )
         }
 
         override fun doFrame(frameTimeNanos: Long) {
-            if (stopped) return
             try {
-                val elapsed = (max(0, (frameTimeNanos - started) / 1000000)).toInt()
-                if (!isCurrentGeneration()) {
-                    stop()
-                    return
-                }
-                if (
-                    !runtime.enabled(ConfigProvider.LENS_MOTION) ||
-                        camera.mode() != selection.mode ||
-                        (display != null && !camera.highRatePreviewActive())
-                ) {
-                    returnToNative()
-                    return
-                }
-                val value =
-                    Math.round(
-                        ZoomCurve.valueAt(
-                            curve,
-                            LensMotionTiming.curveTime(elapsed, duration, nativeDuration),
-                        ) * 1000
-                    )
-                val finished = elapsed >= duration
-                updateButtons.invoke(selection.view, value)
-                updateLabel.invoke(selection.view, value)
+                if (!canContinue()) return
+                val progress = ((frameTimeNanos - started) / (duration * 1_000_000f)).coerceIn(0f, 1f)
+                currentZoom = LensMotionTiming.zoomAt(fromZoom, toZoom, progress)
+                val finished = progress >= 1f
+                val value = if (finished) target else Math.round(currentZoom * 1000f)
+                updateUi(value)
                 frames++
-                val handoff = display
-                if (handoff != null) {
-                    handoff.sample(value / 1000f, finished)
-                } else {
-                    val thermal = selection.mode == 0 && camera.thermalZoomLimited()
-                    thermalPaced = thermalPaced || thermal
-                    if (writePacer.accept(
-                            value, frameTimeNanos, finished, thermal, camera.previewFrameNumber,
-                        )
-                    ) {
-                        requests.submit(value, finished)
-                    }
+
+                // プレビューのフレーム番号は写真モードでのみ取得できる。
+                val thermal = selection.mode == 0 && camera.thermalZoomLimited()
+                thermalPaced = thermalPaced || thermal
+                if (writePacer.accept(value, frameTimeNanos, finished, thermal, camera.previewFrameNumber)) {
+                    requests.submit(value, finished)
                 }
-                if (!finished && !stopped) {
-                    Choreographer.getInstance().postFrameCallback(this)
-                }
+                if (!finished && !stopped) choreographer.postFrameCallback(this)
             } catch (error: Throwable) {
                 returnToNative()
                 runtime.fail(error)
             }
         }
 
-        fun complete() {
+        private fun complete() {
             if (stopped) return
             try {
                 if (!isCurrentGeneration()) {
@@ -475,12 +355,11 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                     return
                 }
                 stop()
-                val completion = Reflect.get(selection.view, "S") as Runnable
-                (Reflect.get(selection.view, "L") as Handler).post {
-                    if (isCurrentGeneration()) completion.run()
-                }
-                ModernHook.log("Lens motion: completed; display samples=$frames; camera writes=$cameraWrites; " +
-                    "thermal pacing=$thermalPaced; target=$appliedZoom")
+                completion.run()
+                ModernHook.log(
+                    "Lens motion: completed; display samples=$frames; camera writes=$cameraWrites; " +
+                        "thermal pacing=$thermalPaced; target=$target"
+                )
             } catch (error: ReflectiveOperationException) {
                 returnToNative()
                 runtime.fail(error)
@@ -489,49 +368,42 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
 
         fun returnToNative() {
             if (stopped) return
-            val finalLensRequested: Boolean = display != null && appliedZoom != Int.MIN_VALUE
             stop()
             try {
                 if (!isCurrentGeneration()) return
-                if (finalLensRequested) {
-                    // 既に目標レンズへ切り替えた場合は、設定を切っても途中の倍率を再送しない。
-                    (Reflect.get(selection.view, "S") as Runnable).run()
-                    return
-                }
                 val elapsed: Int =
                     if (started == 0L) 0
-                    else (max(0, (System.nanoTime() - started) / 1000000)).toInt()
+                    else (max(0L, System.nanoTime() - started) / 1_000_000L).toInt()
                 val index =
                     ZoomCurve.nextIndex(
                         curve,
                         LensMotionTiming.curveTime(elapsed, duration, nativeDuration),
                     )
-                val continuation: Runnable? =
+                val continuation =
                     nativeStep!!.newInstance(
                         selection.view,
                         selection.generation,
                         selection.points,
                         index,
-                    ) as Runnable?
-                nativeHandler.post(continuation!!)
+                    ) as Runnable
+                nativeHandler.post(continuation)
             } catch (error: Throwable) {
                 runtime.fail(error)
             }
         }
 
-        fun cancelForReplacement() {
-            // 新しいタップに引き継ぐ際は、旧操作の完了通知や純正の続きは実行しない。
+        fun cancelForReplacement(): Float {
+            // 旧操作の未送信要求と完了通知を破棄し、丸める前の倍率を次の操作に渡す。
             stop()
+            return currentZoom
         }
 
         fun stop() {
             if (stopped) return
             stopped = true
             requests.cancel()
-            Choreographer.getInstance().removeFrameCallback(this)
+            choreographer.removeFrameCallback(this)
             if (motion == this) motion = null
-            display?.close()
-            display = null
         }
     }
 }

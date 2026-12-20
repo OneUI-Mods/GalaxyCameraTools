@@ -13,7 +13,6 @@ import android.view.animation.LinearInterpolator
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import kotlin.jvm.JvmStatic
 import kotlin.math.abs
-import kotlin.math.min
 
 /** レンズ切り替えの表示だけを処理し、RAW 撮影要求や保存設定には触れない。 */
 class RawLensMotion17(
@@ -31,16 +30,13 @@ class RawLensMotion17(
     private val preview: SurfaceView
     private val completed: Runnable
     private val ratio: Float
-    private val stockCurve: MutableList<ZoomCurve.Point?>?
-    private val curveDuration: Int
-    private val snapshotHadPivot: Boolean
-    private val snapshotPivotX: Float
-    private val snapshotPivotY: Float
+    private val snapshotState: ViewState
+    private val blurState: ViewState
     private val timeout: Runnable = Runnable { this.finish() }
     private var zoom: ValueAnimator? = null
     private var fade: ValueAnimator? = null
     private var previewReady: Boolean = false
-    private var travelFinished: Boolean = false
+    private var fraction = 0f
     private var finished: Boolean = false
 
     init {
@@ -48,8 +44,6 @@ class RawLensMotion17(
         this.runtime = runtime
         this.layer = layer
         this.completed = completed
-        stockCurve = StockZoomCurves.read(runtime, from, to)
-        curveDuration = if (stockCurve == null) 0 else ZoomCurve.duration(stockCurve)
         val binding = Reflect.get(layer, "mViewBinding")
         snapshot = (Reflect.get(binding!!, "h") as View?)!!
         blur = (Reflect.get(binding!!, "g") as View?)!!
@@ -67,9 +61,28 @@ class RawLensMotion17(
             "Unknown lens field of view"
         }
         check(abs(ratio - 1f) > 0.001f)
-        snapshotHadPivot = snapshot.isPivotSet
-        snapshotPivotX = snapshot.pivotX
-        snapshotPivotY = snapshot.pivotY
+        snapshotState = ViewState(snapshot)
+        blurState = ViewState(blur)
+    }
+
+    /** 純正の切り替えが既に始まっている場合があるため、元の状態を保存するのは支点だけ。 */
+    private class ViewState(private val view: View) {
+        private val hasPivot = view.isPivotSet
+        private val pivotX = view.pivotX
+        private val pivotY = view.pivotY
+
+        fun resetAndHide() {
+            if (hasPivot) {
+                view.pivotX = pivotX
+                view.pivotY = pivotY
+            } else {
+                view.resetPivot()
+            }
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.alpha = 1f
+            view.visibility = View.GONE
+        }
     }
 
     fun owns(candidate: Any?): Boolean {
@@ -105,12 +118,7 @@ class RawLensMotion17(
         snapshot.pivotY = sh / 2f
         runtime.main.postDelayed(timeout, 1200L)
         startTravel()
-        ModernHook.log(
-            ("Expert RAW lens motion: field-of-view ratio=" +
-                ratio +
-                "; stock curve=" +
-                (stockCurve != null)),
-        )
+        ModernHook.log("Expert RAW lens motion: field-of-view ratio=" + ratio)
     }
 
     fun onPreviewReady() {
@@ -122,47 +130,28 @@ class RawLensMotion17(
     private fun startTravel() {
         val animator = ValueAnimator.ofFloat(0f, 1f)
         zoom = animator
-        // 純正カーブの緩急をそのまま使い、取得できなかったときだけ補間する。
-        animator.interpolator =
-            if (stockCurve != null) LinearInterpolator()
-            else TimeInterpolator { LensMotionTiming.phase(it) }
-        val nativeDuration =
-            if (stockCurve != null) curveDuration
-            else if (min(ratio, 1f / ratio) < 0.34f) 800 else 200
-        animator.duration = LensMotionTiming.duration(nativeDuration).toLong()
+        // 経過率は線形のまま渡し、ズーム倍率の計算時に一度だけ緩急を付ける。
+        animator.interpolator = LinearInterpolator()
+        animator.duration = LensMotionTiming.durationForZoom(1f, ratio).toLong()
         animator.addUpdateListener { value ->
             if (finished) return@addUpdateListener
-            val fraction = value.animatedValue as Float
-            val progress =
-                if (stockCurve == null) fraction
-                else {
-                    val first = stockCurve.first()!!.zoom
-                    val last = stockCurve.last()!!.zoom
-                    val current = ZoomCurve.valueAt(stockCurve, Math.round(fraction * curveDuration))
-                    ((current - first) / (last - first)).coerceIn(0f, 1f)
-                }
-            val scale = 1f + (ratio - 1f) * progress
+            fraction = value.animatedValue as Float
+            val scale = LensMotionTiming.zoomAt(1f, ratio, fraction)
             snapshot.scaleX = scale
             snapshot.scaleY = scale
+            maybeFade()
         }
-        animator.addListener(
-            object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (finished) return
-                    travelFinished = true
-                    maybeFade()
-                }
-            },
-        )
         animator.start()
     }
 
     private fun maybeFade() {
-        if (finished || !previewReady || !travelFinished || fade != null) return
+        if (finished || fade != null ||
+            !LensMotionTiming.shouldStartOverlapFade(fraction, previewReady, ratio < 1f)
+        ) return
         runtime.main.removeCallbacks(timeout)
         val animator = ValueAnimator.ofFloat(1f, 0f)
         fade = animator
-        animator.duration = 110L
+        animator.duration = 95L
         animator.interpolator = TimeInterpolator { LensMotionTiming.phase(it) }
         animator.addUpdateListener {
             val alpha = it.animatedValue as Float
@@ -185,25 +174,17 @@ class RawLensMotion17(
         runtime.main.removeCallbacks(timeout)
         zoom?.cancel()
         fade?.cancel()
-        if (snapshotHadPivot) {
-            snapshot.pivotX = snapshotPivotX
-            snapshot.pivotY = snapshotPivotY
-        } else {
-            // 元が自動設定なら、未レイアウト時の原点を固定せず次のサイズ変更にも追従させる。
-            snapshot.resetPivot()
-        }
-        snapshot.setScaleX(1f)
-        snapshot.setScaleY(1f)
-        snapshot.setAlpha(1f)
-        snapshot.setVisibility(View.GONE)
-        blur.setAlpha(1f)
-        blur.setVisibility(View.GONE)
+        zoom = null
+        fade = null
         try {
+            snapshotState.resetAndHide()
+            blurState.resetAndHide()
             Reflect.call(layer, "cancelPreviewAnimation")
         } catch (error: ReflectiveOperationException) {
             runtime.fail(error)
+        } finally {
+            completed.run()
         }
-        completed.run()
         ModernHook.log("Expert RAW lens motion: restored; new preview=" + previewReady)
     }
 
