@@ -29,9 +29,9 @@ class CameraMetadataTypesTest {
     }
 
     @Test
-    fun dualCameraDisableKeyRetainsBoxedJavaType() {
-        assertEquals("java.lang.Boolean", CameraMetadataTypes.boolean.name)
-        assertFalse(CameraMetadataTypes.boolean.isPrimitive)
-        assertTrue(CameraMetadataTypes.boolean.isInstance(true))
+    fun specialImageQualityPolicyKeyRetainsBoxedJavaType() {
+        assertEquals("java.lang.Long", CameraMetadataTypes.long.name)
+        assertFalse(CameraMetadataTypes.long.isPrimitive)
+        assertTrue(CameraMetadataTypes.long.isInstance(1L shl 24))
     }
 }

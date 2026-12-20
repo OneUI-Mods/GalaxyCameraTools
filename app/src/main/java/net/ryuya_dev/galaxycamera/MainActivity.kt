@@ -23,6 +23,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textview.MaterialTextView
 import java.util.HashMap
@@ -33,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     private val switches: MutableMap<String?, MaterialSwitch?> = HashMap<String?, MaterialSwitch?>()
     private val startupOnly = Build.VERSION.SDK_INT in 35..36
     private var status: MaterialTextView? = null
+    private var companionStatus: MaterialTextView? = null
+    private lateinit var companionAction: MaterialButton
     private var binding: Boolean = false
     private val observer: ContentObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -150,6 +153,12 @@ class MainActivity : AppCompatActivity() {
             R.string.light_preview_title,
             R.string.light_preview_summary,
         )
+        toggle(
+            camera,
+            ConfigProvider.LENS_INDICATOR,
+            R.string.lens_indicator_title,
+            R.string.lens_indicator_summary,
+        )
         section(camera, R.string.lens_motion_section)
         toggle(
             camera,
@@ -164,6 +173,7 @@ class MainActivity : AppCompatActivity() {
                 R.string.skip_tele_3x_title,
                 R.string.skip_tele_3x_summary,
             )
+            addCompanionCard(camera)
         }
         section(camera, R.string.video_section)
         toggle(camera, ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary)
@@ -198,10 +208,95 @@ class MainActivity : AppCompatActivity() {
         toggle(camera2, ConfigProvider.CAMERA2, R.string.camera2_title, R.string.camera2_summary)
     }
 
+    private fun addCompanionCard(camera: LinearLayout) {
+        val body = card(camera)
+        text(body, R.string.companion_title, com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
+        companionStatus = text(body, 0, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+            .apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        companionAction = MaterialButton(this).apply { minHeight = dp(48) }
+        body.addView(companionAction, LayoutParams(-1, -2))
+        CompanionSession.updates.observe(this) { refreshCompanion() }
+    }
+
+    private fun refreshCompanion(checkUpdate: Boolean = false) {
+        val label = companionStatus ?: return
+        if (isFinishing || isDestroyed) return
+        val stage = CompanionModuleInstaller.pendingStage(this)
+        val props = CompanionStatus.keys.associateWith(SystemPropertyReader::get)
+        val bundled = BuildConfig.COMPANION_VERSION_CODE
+        val installed = CompanionStatus.installedVersion(props)
+        val state = CompanionStatus.state(props, bundled, stage != null)
+        val progress = CompanionSession.updates.value
+        val version = if (installed == bundled) "v" + BuildConfig.COMPANION_VERSION_NAME
+            else getString(R.string.companion_version_code, installed)
+        val message = when (state) {
+            CompanionState.ACTIVE -> getString(R.string.companion_active, version)
+            CompanionState.UPDATE_AVAILABLE -> getString(R.string.companion_update_available, BuildConfig.COMPANION_VERSION_NAME)
+            CompanionState.PENDING_REBOOT -> getString(R.string.companion_pending)
+            CompanionState.MOUNT_FAILED -> getString(R.string.companion_mount_failed)
+            CompanionState.PATCH_FAILED -> getString(R.string.companion_patch_failed)
+            CompanionState.STOCK_ACTIVE -> getString(R.string.companion_stock_active)
+            CompanionState.NOT_INSTALLED -> getString(
+                if (installed == 0) R.string.companion_missing else R.string.companion_inactive,
+            )
+        }
+        label.text = buildString {
+            append(message)
+            if (stage?.noMetamoduleWarning == true) append("\n").append(getString(R.string.companion_metamodule_warning))
+            progress?.errorRes?.let { append("\n").append(getString(it)) }
+        }
+        val action = when (progress?.operation) {
+            CompanionOperation.INSTALL -> R.string.companion_installing
+            CompanionOperation.UPDATE -> R.string.companion_updating
+            CompanionOperation.REBOOT -> R.string.companion_rebooting
+            null -> when {
+                state == CompanionState.PENDING_REBOOT -> R.string.companion_reboot_now
+                state == CompanionState.UPDATE_AVAILABLE -> R.string.companion_update
+                state == CompanionState.NOT_INSTALLED && installed == 0 -> R.string.companion_install
+                else -> R.string.companion_reinstall
+            }
+        }
+        companionAction.setText(action)
+        companionAction.isEnabled = !CompanionSession.busy
+        companionAction.setOnClickListener {
+            if (state == CompanionState.PENDING_REBOOT) confirmReboot()
+            else CompanionSession.install(this, update = state == CompanionState.UPDATE_AVAILABLE)
+        }
+        if (checkUpdate && CompanionStatus.shouldAutoUpdate(props, bundled, stage != null)) {
+            CompanionSession.install(this, update = true, automatic = true)
+        }
+    }
+
+    private fun offerCompanion() {
+        if (companionStatus == null || CompanionSession.busy || isFinishing || isDestroyed) return
+        val props = CompanionStatus.keys.associateWith(SystemPropertyReader::get)
+        if (CompanionModuleInstaller.pendingStage(this) != null || CompanionStatus.installedVersion(props) != 0 ||
+            CompanionStatus.state(props, BuildConfig.COMPANION_VERSION_CODE, false) != CompanionState.NOT_INSTALLED
+        ) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.companion_title)
+            .setMessage(R.string.companion_install_prompt)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.companion_install) { _, _ -> CompanionSession.install(this, update = false) }
+            .show()
+    }
+
+    private fun confirmReboot() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.companion_confirm_reboot)
+            .setMessage(R.string.companion_save_work)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.companion_reboot_now) { _, _ ->
+                CompanionSession.rebootAfterConfirmation(this)
+            }
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
         getContentResolver().registerContentObserver(ConfigProvider.URI!!, true, observer)
         refresh()
+        refreshCompanion(checkUpdate = true)
     }
 
     override fun onPause() {
@@ -227,6 +322,7 @@ class MainActivity : AppCompatActivity() {
             val label: String =
                 when (host) {
                     ConfigProvider.CAMERA -> getString(R.string.tab_camera)
+                    ConfigProvider.SMART_CAPTURE -> "Samsung Capture"
                     ConfigProvider.ASSISTANT -> "Camera Assistant"
                     ConfigProvider.EXPERT -> "Expert RAW"
                     ConfigProvider.SYSTEM_UI -> "System UI"
@@ -263,6 +359,7 @@ class MainActivity : AppCompatActivity() {
                 val update = Bundle()
                 update.putBoolean(key, on)
                 getContentResolver().call(ConfigProvider.URI!!, "set", null, update)
+                if (on && key == ConfigProvider.SKIP_TELE_3X) offerCompanion()
             }
         )
         body.setOnClickListener(
@@ -329,10 +426,11 @@ class MainActivity : AppCompatActivity() {
         /** ステータス画面に表示する対象ホスト一覧を返す。SystemUI の保護状態もユーザーが確認・解除可能にする。 */
         internal fun statusHosts(startupOnly: Boolean): List<String> =
             if (startupOnly) {
-                listOf(ConfigProvider.CAMERA)
+                listOf(ConfigProvider.CAMERA, ConfigProvider.SMART_CAPTURE)
             } else {
                 listOf(
                     ConfigProvider.CAMERA,
+                    ConfigProvider.SMART_CAPTURE,
                     ConfigProvider.ASSISTANT,
                     ConfigProvider.EXPERT,
                     ConfigProvider.SYSTEM_UI,

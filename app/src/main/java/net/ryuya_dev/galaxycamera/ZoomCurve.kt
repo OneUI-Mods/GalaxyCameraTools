@@ -1,36 +1,62 @@
 package net.ryuya_dev.galaxycamera
 
 import java.util.ArrayList
-import java.util.List
 import kotlin.jvm.JvmRecord
 import kotlin.jvm.JvmStatic
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.round
 
-/* Time-based sampling preserves native easing, endpoints and duration even after missed frames. */
+/** フレームを飛ばしても純正カーブの緩急、始点、終点、所要時間を保つ。 */
 object ZoomCurve {
-    @JvmStatic
-    fun duration(points: MutableList<ZoomCurve.Point?>): Int {
-        var total: Int = 0
-        if (points.size < 2 || points.size > 1000) return -1
-        for (index in points.indices) {
-            val point = points.get(index)
-            if (
-                !java.lang.Float.isFinite(point!!.zoom) ||
-                    point!!.zoom <= 0 ||
-                    point!!.delayMillis < 0 ||
-                    point!!.delayMillis > 1000 ||
-                    (index < points.size - 1 && point!!.delayMillis == 0)
-            )
-                return -1
-            total += point!!.delayMillis
+    private fun Point.isValid(): Boolean = zoom.isFinite() && zoom > 0f && delayMillis in 0..1000
+
+    internal class TimingCurve(
+        val points: List<Point>,
+        val durationMillis: Int,
+        private val nativeIndices: List<Int>,
+    ) {
+        // 途中で純正タイマーに戻すときは、統合前の配列の添字を渡す。
+        fun nextNativeIndex(elapsedMillis: Int): Int = nativeIndices[nextIndex(points, elapsedMillis)]
+    }
+
+    /** 純正タイマーの配列は変更せず、画面同期用の区間に待ち時間を割り当てる。 */
+    internal fun normalizeForTiming(points: List<Point?>): TimingCurve? {
+        if (points.size !in 2..1000 || points.any { it == null || !it.isValid() }) return null
+        val first = points.first()!!
+        val last = points.last()!!
+        val reversed = first.delayMillis == 0 && last.delayMillis > 0
+        val normalized = ArrayList<Point>(points.size)
+        val indices = ArrayList<Int>(points.size)
+        for (index in 0 until points.lastIndex) {
+            // 反転時だけ次の点が区間の待ち時間を持つ。時間のない点は両端を残して統合する。
+            val delay = points[if (reversed) index + 1 else index]!!.delayMillis
+            if (delay == 0) continue
+            val source = if (normalized.isEmpty()) 0 else index
+            normalized.add(Point(points[source]!!.zoom, delay))
+            indices.add(source)
         }
-        return if (points.get(points.size - 1)!!.delayMillis == 0) total else -1
+        normalized.add(Point(last.zoom, 0))
+        indices.add(points.lastIndex)
+        val total = duration(normalized)
+        if (total !in 1..3000) return null
+        return TimingCurve(normalized, total, indices)
     }
 
     @JvmStatic
-    fun valueAt(points: MutableList<ZoomCurve.Point?>, elapsedMillis: Int): Float {
+    fun duration(points: List<Point?>): Int {
+        if (points.size !in 2..1000 || points.last()?.delayMillis != 0) return -1
+        var total = 0
+        for ((index, point) in points.withIndex()) {
+            if (point == null || !point.isValid() || (index < points.lastIndex && point.delayMillis == 0)) {
+                return -1
+            }
+            total += point.delayMillis
+        }
+        return total
+    }
+
+    @JvmStatic
+    fun valueAt(points: List<Point?>, elapsedMillis: Int): Float {
         var elapsed = max(0, elapsedMillis)
         for (index in 0 until points.size - 1) {
             val point = points.get(index)
@@ -49,7 +75,7 @@ object ZoomCurve {
         from: Float,
         to: Float,
     ): MutableList<ZoomCurve.Point?>? {
-        // Stock Camera checks an exact pair before taking a subsection of a wider curve.
+        // 純正と同じく、部分区間の切り出しより始点と終点が一致するカーブを優先する。
         for (curve in curves) {
             if (
                 !curve!!.isEmpty() &&
@@ -57,7 +83,7 @@ object ZoomCurve {
                     curve!!.get(curve!!.size - 1)!!.zoom == to &&
                     ZoomCurve.between(curve!!, from, to) != null
             )
-                return List.copyOf<ZoomCurve.Point?>(curve)
+                return java.util.List.copyOf<ZoomCurve.Point?>(curve)
         }
         for (curve in curves) {
             val section = ZoomCurve.between(curve!!, from, to)
@@ -130,7 +156,7 @@ object ZoomCurve {
     }
 
     @JvmStatic
-    fun nextIndex(points: MutableList<ZoomCurve.Point?>, elapsedMillis: Int): Int {
+    fun nextIndex(points: List<Point?>, elapsedMillis: Int): Int {
         var time: Int = 0
         for (index in 0 until points.size - 1) {
             time += points.get(index)!!.delayMillis

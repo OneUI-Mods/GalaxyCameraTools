@@ -2,6 +2,7 @@ package net.ryuya_dev.galaxycamera
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -42,7 +43,7 @@ class CrashGuard internal constructor(
     private var armedAt: Long = 0L
 
     constructor(context: Context) : this(
-        prefs = context.getSharedPreferences("galaxycamera.guard", 0),
+        prefs = context.getSharedPreferences(preferencesName(Application.getProcessName()), Context.MODE_PRIVATE),
         persistenceExecutor = sharedIoExecutor,
         moduleVersion = BuildConfig.VERSION_CODE,
         hostVersion =
@@ -185,6 +186,11 @@ class CrashGuard internal constructor(
     }
 
     companion object {
+        /** 画面録画とスクリーンショットが互いの介入時刻やプロセス ID を上書きしないようにする。 */
+        internal fun preferencesName(processName: String): String =
+            if (processName == CameraHostPolicy.RECORDER_PROCESS) "galaxycamera.guard.screenrecorder"
+            else "galaxycamera.guard"
+
         private const val ARM_DEBOUNCE_MS: Long = 30_000L
         private const val KEY_MODULE_VERSION = "moduleVersion"
         private const val KEY_HOST_VERSION = "hostVersion"

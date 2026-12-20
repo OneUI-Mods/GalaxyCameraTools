@@ -218,7 +218,7 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
 
     private inner class Motion(val selection: Selection, previousZoom: Float?) : FrameCallback {
         private val choreographer = Choreographer.getInstance()
-        private val curve = ArrayList<ZoomCurve.Point?>()
+        private val curve: ZoomCurve.TimingCurve
         private val settings: Any
         val nativeHandler: Handler
         val generationField: Field
@@ -228,7 +228,6 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
         private val target: Int
         private var currentZoom: Float
         private val duration: Int
-        private val nativeDuration: Int
         private val writeZoom: Method
         private val updateButtons: Method
         private val updateLabel: Method
@@ -242,19 +241,19 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
         private val writePacer = ZoomWritePacer()
 
         init {
-            for (point in requireNotNull(selection.points)) {
-                curve.add(
-                    ZoomCurve.Point(
-                        Reflect.get(point, "a") as Float,
-                        Reflect.get(point, "b") as Int,
-                    )
+            val nativePoints = requireNotNull(selection.points)
+            require(nativePoints.size in 2..1000)
+            val points = nativePoints.map { point ->
+                requireNotNull(point)
+                ZoomCurve.Point(
+                    requireNotNull(Reflect.get(point, "a") as? Float),
+                    requireNotNull(Reflect.get(point, "b") as? Int),
                 )
             }
-            nativeDuration = ZoomCurve.duration(curve)
-            require(nativeDuration in 1..3000) { "Unknown curve duration" }
+            curve = requireNotNull(ZoomCurve.normalizeForTiming(points)) { "Unknown curve duration" }
             // 純正カーブの中間点と待ち時間は、純正処理に戻す場合だけ使う。
-            toZoom = curve.last()!!.zoom
-            fromZoom = LensMotionTiming.startZoom(curve.first()!!.zoom, toZoom, previousZoom)
+            toZoom = curve.points.last().zoom
+            fromZoom = LensMotionTiming.startZoom(curve.points.first().zoom, toZoom, previousZoom)
             currentZoom = fromZoom
             target = Math.round(toZoom * 1000f)
             duration = LensMotionTiming.durationForZoom(fromZoom, toZoom)
@@ -375,9 +374,8 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
                     if (started == 0L) 0
                     else (max(0L, System.nanoTime() - started) / 1_000_000L).toInt()
                 val index =
-                    ZoomCurve.nextIndex(
-                        curve,
-                        LensMotionTiming.curveTime(elapsed, duration, nativeDuration),
+                    curve.nextNativeIndex(
+                        LensMotionTiming.curveTime(elapsed, duration, curve.durationMillis),
                     )
                 val continuation =
                     nativeStep!!.newInstance(

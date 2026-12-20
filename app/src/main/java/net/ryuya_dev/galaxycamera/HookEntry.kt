@@ -33,7 +33,7 @@ class HookEntry : XposedModule() {
     override fun onPackageReady(p: PackageReadyParam) {
         val name = p.packageName
         if (!p.isFirstPackage) return
-        if (name != process ||
+        if (!CameraHostPolicy.allowsProcess(name, process) ||
             !CameraHostPolicy.allowsPackageOnSdk(Build.VERSION.SDK_INT, name)
         ) {
             // 対象外の補助プロセス（:screenshot等）や非対応構成はデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
@@ -88,7 +88,7 @@ class HookEntry : XposedModule() {
         val state = requireNotNull(param.savedInstanceState as? Array<*>)
         val context = requireNotNull(state.getOrNull(0) as? Context)
         val loader = requireNotNull(state.getOrNull(1) as? ClassLoader)
-        check(param.processName == context.packageName)
+        check(CameraHostPolicy.allowsProcess(context.packageName, param.processName))
         onModuleLoaded(param)
         reconnectState = state
         check(MainThreadReload.run(main) {
@@ -111,8 +111,7 @@ class HookEntry : XposedModule() {
                     }
                 }
             } finally {
-                // The old runtime is already retired. Do not retain old hook handles while
-                // the new owner's discovery provider scans the APK.
+                // 旧ランタイムは停止済みなので、新しい解析中に古いフックを保持しない。
                 param.oldHookHandles.forEach { it.unhook() }
             }
             true
@@ -135,6 +134,7 @@ class HookEntry : XposedModule() {
                     fullContract = fullContract,
                     resumeContract = resumeContract,
                     hasShutterMenu = shutter != null,
+                    packageName = name,
                 )
             if (!supported) {
                 current.report("UNSUPPORTED: device / firmware")
@@ -144,6 +144,7 @@ class HookEntry : XposedModule() {
                 current.ready()
                 return false
             }
+            if (name == ConfigProvider.SMART_CAPTURE) return SmartCaptureShutter17(current).install()
             val shutterInstalled = shutter != null && runCatching {
                 CameraShutterSoundMenu.install(
                     loader = loader,
@@ -192,9 +193,17 @@ class HookEntry : XposedModule() {
  * メーカー名に依存せず SDK バージョンと対象パッケージ・クラス契約のみで動作可否を判定するポリシー。
  */
 internal object CameraHostPolicy {
+    const val RECORDER_PROCESS = "${ConfigProvider.SMART_CAPTURE}:screenrecorder"
+
+    /** Samsung Capture の画面録画だけがメイン以外のプロセスで動作する。 */
+    fun allowsProcess(packageName: String, processName: String?): Boolean =
+        processName == packageName ||
+            (packageName == ConfigProvider.SMART_CAPTURE && processName == RECORDER_PROCESS)
+
     /** 指定 SDK において対象パッケージをフック対象に含めるか判定する。 */
     fun allowsPackageOnSdk(sdkInt: Int, packageName: String): Boolean =
-        !(sdkInt in 35..36 && packageName != ConfigProvider.CAMERA)
+        sdkInt >= 37 || (sdkInt in 35..36 &&
+            (packageName == ConfigProvider.CAMERA || packageName == ConfigProvider.SMART_CAPTURE))
 
     /** 既定レビュー済み SDK 範囲（Android 16+）かを判定する。 */
     fun isReviewedSdk(sdkInt: Int): Boolean = sdkInt >= 36
@@ -206,8 +215,10 @@ internal object CameraHostPolicy {
         fullContract: Boolean,
         resumeContract: Boolean,
         hasShutterMenu: Boolean,
+        packageName: String? = null,
     ): Boolean =
         when {
+            packageName == ConfigProvider.SMART_CAPTURE -> sdkInt >= 35
             sdkInt in 35..36 -> resumeContract || hasShutterMenu
             sdkInt >= 37 -> reviewed || fullContract || resumeContract || hasShutterMenu
             else -> false

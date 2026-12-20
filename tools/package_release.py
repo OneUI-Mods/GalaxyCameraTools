@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, inspect, align and sign the release APK with a Git-excluded distribution key."""
+"""リリース用 APK をビルド・検査・整列し、Git 管理外の配布鍵で署名する。"""
 import argparse
 import hashlib
 import json
@@ -32,7 +32,9 @@ def validate(apk, tools):
         if archive.read(meta + 'java_init.list').decode().strip() != 'net.ryuya_dev.galaxycamera.HookEntry':
             raise RuntimeError('Unexpected module entry')
         scope = set(archive.read(meta + 'scope.list').decode().splitlines())
-        if scope != {'com.sec.android.app.camera', 'com.samsung.android.app.cameraassistant', 'com.samsung.android.app.galaxyraw', 'com.android.systemui'}:
+        if scope != {'com.sec.android.app.camera', 'com.samsung.android.app.smartcapture',
+                     'com.samsung.android.app.cameraassistant', 'com.samsung.android.app.galaxyraw',
+                     'com.android.systemui'}:
             raise RuntimeError('Unexpected module scope')
         if 'assets/xposed_init' in archive.namelist():
             raise RuntimeError('Legacy entry is not supported')

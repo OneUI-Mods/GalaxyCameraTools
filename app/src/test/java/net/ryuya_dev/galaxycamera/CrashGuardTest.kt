@@ -10,6 +10,14 @@ import org.junit.Test
 
 /** [CrashGuard] のリセット時バージョン保持・OS更新自動解除・非同期 arm 永続化を検証するテスト。 */
 class CrashGuardTest {
+    @Test
+    fun recorderAndMainProcessDoNotOverwriteEachOthersCrashHistory() {
+        val main = CrashGuard.preferencesName(ConfigProvider.SMART_CAPTURE)
+        assertEquals("galaxycamera.guard", main)
+        assertEquals(main, CrashGuard.preferencesName(ConfigProvider.CAMERA))
+        assertNotEquals(main, CrashGuard.preferencesName("${ConfigProvider.SMART_CAPTURE}:screenrecorder"))
+    }
+
     /** 純粋 JVM テスト用のインメモリ SharedPreferences 実装。 */
     private class MemoryPrefs : SharedPreferences {
         private val data = LinkedHashMap<String, Any?>()

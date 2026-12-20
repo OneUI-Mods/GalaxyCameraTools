@@ -195,6 +195,7 @@ class ConfigProvider : ContentProvider() {
     companion object {
         const val SYSTEM_UI: String = "com.android.systemui"
         const val CAMERA: String = "com.sec.android.app.camera"
+        const val SMART_CAPTURE: String = "com.samsung.android.app.smartcapture"
         const val ASSISTANT: String = "com.samsung.android.app.cameraassistant"
         const val EXPERT: String = "com.samsung.android.app.galaxyraw"
         const val FPS: String = "photo_preview_60"
@@ -207,11 +208,13 @@ class ConfigProvider : ContentProvider() {
         const val LENS_MOTION: String = "camera_lens_animation"
         const val SKIP_TELE_3X: String = "skip_tele_3x"
         const val LIGHT_PREVIEW: String = "light_photo_preview"
+        const val LENS_INDICATOR: String = "active_lens_indicator"
         const val SHUTTER_MENU: String = "show_shutter_sound_menu"
         @JvmField
         val HOSTS: MutableSet<String?>? =
             Set.of<String?>(
                 ConfigProvider.CAMERA,
+                ConfigProvider.SMART_CAPTURE,
                 ConfigProvider.ASSISTANT,
                 ConfigProvider.EXPERT,
                 ConfigProvider.SYSTEM_UI,
@@ -229,6 +232,7 @@ class ConfigProvider : ContentProvider() {
                 ConfigProvider.LENS_MOTION,
                 ConfigProvider.SKIP_TELE_3X,
                 ConfigProvider.LIGHT_PREVIEW,
+                ConfigProvider.LENS_INDICATOR,
                 ConfigProvider.SHUTTER_MENU,
             )
         // 設定キーの参照だけなら Android の URI 生成を必要としない。

@@ -31,6 +31,7 @@ import java.util.HashMap
 import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.BiConsumer
 import kotlin.concurrent.Volatile
 import kotlin.jvm.Synchronized
@@ -55,8 +56,8 @@ class CameraHooks17(runtime: HostRuntime) {
         ConcurrentHashMap<String?, MutableMap<Size?, Boolean?>?>()
     @Volatile private var thermalStatus: Int = 0
     private var nextStatisticsRead: Long = 0
-    @Volatile private var focusSamples: BiConsumer<Any?, TotalCaptureResult?>? = null
-    @Volatile private var pauseListener: Runnable? = null
+    private val previewListeners = CopyOnWriteArrayList<BiConsumer<Any?, TotalCaptureResult>>()
+    private val pauseListeners = CopyOnWriteArrayList<Runnable>()
     private val physicalFpsSupport: MutableMap<String?, Boolean?> =
         ConcurrentHashMap<String?, Boolean?>()
     private var reportedCameraId: String? = null
@@ -95,25 +96,31 @@ class CameraHooks17(runtime: HostRuntime) {
         modeKey = Reflect.value(settingsKey, "MODE_CUSTOM_SETTING")
         cameraSettings = Reflect.field(camera, "j")
         readMode = Reflect.method(DexSymbols.findClass("vc.j", false, l), "x", settingsKey)
-        val rememberActivity = object : ModernHook.Callback() {
-            override fun beforeHookedMethod(p: ModernHook.Param) {
-                activity = WeakReference(p.thisObject as? Activity)
+        val indicator = ActiveLensIndicator17(rt, this)
+        fun rememberActivity(resuming: Boolean) = object : ModernHook.Callback() {
+            override fun beforeHookedMethod(param: ModernHook.Param) {
+                activity = WeakReference(param.thisObject as? Activity)
+            }
+
+            override fun afterHookedMethod(param: ModernHook.Param) {
+                if (resuming && !param.hasThrowable()) activity.get()?.let(indicator::onResume)
             }
         }
-        ModernHook.findAndHookMethod(camera, "onCreate", Bundle::class.java, rememberActivity)
-        ModernHook.findAndHookMethod(camera, "onResume", rememberActivity)
+        ModernHook.findAndHookMethod(camera, "onCreate", Bundle::class.java, rememberActivity(false))
+        ModernHook.findAndHookMethod(camera, "onResume", rememberActivity(true))
         ModernHook.aroundMethod(camera.getDeclaredMethod("onPause")) { chain ->
             try {
                 chain.proceed()
             } finally {
                 stopZoomMeasurement()
-                pauseListener?.run()
+                for (listener in pauseListeners) runCatching { listener.run() }
+                    .onFailure { ModernHook.log("Camera pause listener: ${it.javaClass.simpleName}") }
             }
         }
-        rt.onReloadReady {
-            val host = activity.get()
-            val engine = host?.let { Reflect.get(it, "n") }
-            engine == null || Reflect.get(engine, "B").toString() != "PREVIEWING"
+        rt.onReloadReady { !isPreviewing() }
+        rt.onRetire {
+            previewListeners.clear()
+            pauseListeners.clear()
         }
         val maker =
             DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, l)
@@ -212,23 +219,24 @@ class CameraHooks17(runtime: HostRuntime) {
                 TotalCaptureResult::class.java,
                 cap,
             )!!,
-            ModernHook.Around { chain: Chain? ->
-                val value = chain!!.proceed()
-                if (rt.guard.allowed()) {
-                    val result: TotalCaptureResult? =
-                        chain!!.getArgs().get(0) as TotalCaptureResult?
-                    measure(result!!)
-                    if (focusSamples != null) focusSamples!!.accept(chain!!.getThisObject(), result)
+            ModernHook.Around { chain: Chain ->
+                val value = chain.proceed()
+                val result = chain.args[0] as? TotalCaptureResult
+                if (result != null && rt.guard.allowed()) {
+                    measure(result)
+                    // 統計を読み出さないフレームでもレンズとピントの変化を通知する。
+                    for (listener in previewListeners) listener.accept(chain.thisObject, result)
                 }
                 value
             },
         )
         PhotoPreviewStream17(rt, this).install()
-        SkipTele3x17(rt, this).install()
+        SkipTele3x17(rt).install()
         PhotoZoomTiming17(rt, this).install()
         VideoModes17(rt, this).install()
         UltraWideLight17(rt).install()
         FlashFocus17(rt, this).install()
+        indicator.install()
         CameraPanelLight17(rt).install()
         runCatching { CameraPauseAudio17(rt).install(camera) }
             .onFailure { ModernHook.log("CAMERA_PAUSE_VOICE_UNAVAILABLE ${it.javaClass.simpleName}") }
@@ -239,12 +247,18 @@ class CameraHooks17(runtime: HostRuntime) {
         rt.ready()
     }
 
-    fun onPreviewResult(listener: BiConsumer<Any?, TotalCaptureResult?>?) {
-        focusSamples = listener
+    fun onPreviewResult(listener: BiConsumer<Any?, TotalCaptureResult>) {
+        previewListeners.add(listener)
     }
 
     fun onPause(listener: Runnable) {
-        pauseListener = listener
+        pauseListeners.add(listener)
+    }
+
+    internal fun isPreviewing(): Boolean {
+        val host = activity.get() ?: return false
+        val engine = Reflect.get(host, "n") ?: return false
+        return Reflect.get(engine, "B").toString() == "PREVIEWING"
     }
 
     fun thermalZoomLimited(): Boolean =

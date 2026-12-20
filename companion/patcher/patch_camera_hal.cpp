@@ -1,0 +1,688 @@
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+namespace {
+using Address = uint64_t;
+using Word = uint32_t;
+using Bytes = std::vector<uint8_t>;
+using Code = std::vector<Word>;
+static_assert(std::endian::native == std::endian::little);
+
+// macOS にも同じ検査を適用するため、ELF64 のファイル上の配置を明示する。
+struct Header {
+  uint8_t ident[16];
+  uint16_t type, machine;
+  Word version;
+  Address entry, phoff, shoff;
+  Word flags;
+  uint16_t size, phsize, phnum, shsize, shnum, shstr;
+};
+struct Segment {
+  Word type, flags;
+  Address offset, va, physical, filesz, memsz, align;
+};
+struct Section {
+  Word name, type;
+  Address flags, va, offset, size;
+  Word link, info;
+  Address alignment, entsize;
+};
+struct Symbol {
+  Word name;
+  uint8_t info, other;
+  uint16_t section;
+  Address value, size;
+};
+struct Rela {
+  Address offset, info;
+  int64_t addend;
+};
+static_assert(sizeof(Header) == 64 && sizeof(Segment) == 56 && sizeof(Section) == 64 &&
+              sizeof(Symbol) == 24 && sizeof(Rela) == 24);
+
+void require(bool valid, const char *message = "ELF の構造または範囲が不正です") {
+  if (!valid) throw std::runtime_error(message);
+}
+
+constexpr unsigned rt(Word w) { return w & 31; }
+constexpr unsigned rn(Word w) { return (w >> 5) & 31; }
+constexpr unsigned rm(Word w) { return (w >> 16) & 31; }
+constexpr unsigned imm12(Word w) { return (w >> 10) & 4095; }
+constexpr bool saved(unsigned r) { return r >= 19 && r <= 28; }
+constexpr bool call(Word w) { return (w >> 26) == 0x25; }
+
+int64_t extend(Word value, unsigned bits) {
+  const Word sign = 1u << (bits - 1);
+  return int64_t((value & (2 * sign - 1)) ^ sign) - sign;
+}
+Address relative(Address pc, int64_t delta) {
+  require(delta < 0 ? pc >= Address(-delta) : pc <= UINT64_MAX - Address(delta));
+  return pc + delta;
+}
+Address called(Address pc, Word w) { return relative(pc, extend(w, 26) * 4); }
+Word bl(Address pc, Address target) {
+  require(!((pc | target) & 3) &&
+          (target > pc ? target - pc < 0x8000000 : pc - target <= 0x8000000),
+          "BL の到達範囲外です");
+  return 0x94000000u | (((target - pc) >> 2) & 0x03ffffff);
+}
+
+struct Elf {
+  Bytes &bytes;
+  Header header;
+  std::vector<Segment> segments;
+  std::vector<Section> sections;
+  Section text{}, plt{};
+  size_t executable{};
+  Address getInstance{};
+  std::vector<std::pair<Address, Address>> functions;
+
+  void check(Address offset, Address size) const {
+    require(offset <= bytes.size() && size <= bytes.size() - offset);
+  }
+  template<class T> T read(Address offset) const {
+    check(offset, sizeof(T));
+    T value;
+    std::memcpy(&value, bytes.data() + offset, sizeof(T));
+    return value;
+  }
+  template<class T> void write(Address offset, T value) {
+    check(offset, sizeof(T));
+    std::memcpy(bytes.data() + offset, &value, sizeof(T));
+  }
+  std::string_view name(const Section &strings, Word start) const {
+    require(start < strings.size);
+    const auto *begin = reinterpret_cast<const char *>(bytes.data() + strings.offset + start);
+    const auto *end = static_cast<const char *>(std::memchr(begin, 0, strings.size - start));
+    require(end != nullptr);
+    return {begin, size_t(end - begin)};
+  }
+  size_t find(std::string_view wanted, Word type) const {
+    size_t index = 0;
+    for (size_t i = 1; i < sections.size(); ++i) {
+      const auto &s = sections[i];
+      if (name(sections[header.shstr], s.name) != wanted) continue;
+      require(!index && s.type == type && s.size && (s.flags & 2), "セクションが重複または不正です");
+      index = i;
+    }
+    require(index, "必要なセクションがありません");
+    return index;
+  }
+  size_t load(Address va, Address length, Word flags) const {
+    for (size_t i = 0; i < segments.size(); ++i) {
+      const auto &p = segments[i];
+      if (p.type == 1 && (p.flags & flags) == flags && va >= p.va &&
+          va - p.va < p.filesz && length <= p.filesz - (va - p.va)) return i;
+    }
+    throw std::runtime_error("PT_LOAD の範囲が一致しません");
+  }
+  Word code(Address pc) const {
+    require(pc >= text.va && pc - text.va < text.size && !(pc & 3));
+    return read<Word>(text.offset + (pc - text.va));
+  }
+  explicit Elf(Bytes &data) : bytes(data), header(read<Header>(0)) {
+    const auto &h = header;
+    require(!std::memcmp(h.ident, "\177ELF\002\001\001", 7) && h.type == 3 && h.machine == 183 &&
+            h.version == 1 && h.size == sizeof(Header) && h.phsize == sizeof(Segment) &&
+            h.shsize == sizeof(Section) && h.phnum && h.shstr && h.shstr < h.shnum,
+            "対象の AArch64 ELF64 共有ライブラリではありません");
+    check(h.phoff, h.phnum * sizeof(Segment));
+    check(h.shoff, h.shnum * sizeof(Section));
+    require(h.phoff >= sizeof(Header) && h.shoff >= h.phoff + h.phnum * sizeof(Segment));
+    Address lastEnd = 0;
+    for (unsigned i = 0; i < h.phnum; ++i) {
+      auto p = read<Segment>(h.phoff + i * sizeof(Segment));
+      check(p.offset, p.filesz);
+      require(p.va <= UINT64_MAX - p.memsz);
+      if (p.type == 1) {
+        // 仮想アドレスの加算と命令走査がアドレス空間の先頭へ折り返さないようにする。
+        require(p.filesz <= p.memsz && p.va >= lastEnd && p.va + p.memsz <= (Address{1} << 56) &&
+                (p.offset & 4095) == (p.va & 4095) &&
+                (p.align <= 1 || (std::has_single_bit(p.align) && (p.offset % p.align == p.va % p.align))));
+        lastEnd = p.va + p.memsz;
+      }
+      segments.push_back(p);
+    }
+    for (unsigned i = 0; i < h.shnum; ++i) {
+      auto s = read<Section>(h.shoff + i * sizeof(Section));
+      require(s.va <= UINT64_MAX - s.size);
+      if (s.type != 8) {
+        check(s.offset, s.size);
+        if ((s.flags & 2) && s.size) {
+          const auto &p = segments[load(s.va, s.size, (s.flags & 4) ? 1 : 0)];
+          require(s.offset == p.offset + (s.va - p.va));
+        }
+      }
+      sections.push_back(s);
+    }
+    require(sections[h.shstr].type == 3);
+    const auto textIndex = find(".text", 1);
+    text = sections[textIndex];
+    plt = sections[find(".plt", 1)];
+    for (const auto &s : {text, plt}) {
+      require((s.flags & 4) && !((s.va | s.offset | s.size) & 3) &&
+              s.offset >= h.phoff + h.phnum * sizeof(Segment) && s.offset + s.size <= h.shoff);
+    }
+    // フック点が別セクションのデータを兼ねる ELF は扱わない。
+    for (size_t i = 0; i < sections.size(); ++i) {
+      const auto &s = sections[i];
+      if (i == textIndex || !s.size || s.type == 8) continue;
+      require(s.offset + s.size <= text.offset || s.offset >= text.offset + text.size);
+    }
+    executable = load(text.va, text.size, 1);
+    getInstance = resolvePlt();
+  }
+
+  Address resolvePlt() {
+    const auto symbols = find(".dynsym", 11);
+    const auto strings = find(".dynstr", 3);
+    const auto &sym = sections[symbols], &str = sections[strings];
+    const auto &rela = sections[find(".rela.plt", 4)];
+    require(sym.link == strings && rela.link == symbols && sym.entsize == sizeof(Symbol) &&
+            !(sym.size % sizeof(Symbol)) && rela.entsize == sizeof(Rela) && !(rela.size % sizeof(Rela)));
+    Address index = 0;
+    for (Address i = 1; i < sym.size / sizeof(Symbol); ++i) {
+      auto s = read<Symbol>(sym.offset + i * sizeof(Symbol));
+      if ((s.info & 15) == 2 && s.section && s.size && s.value >= text.va &&
+          s.value < text.va + text.size) {
+        require(s.size <= text.va + text.size - s.value);
+        functions.emplace_back(s.value, s.value + s.size);
+      }
+      if (name(str, s.name) != "_ZN4CamX18SecSettingsManager11GetInstanceEv") continue;
+      require(!index && !s.section, "GetInstance の外部参照が一意ではありません");
+      index = i;
+    }
+    require(index, "GetInstance がありません");
+    Address slot = 0;
+    for (Address i = 0; i < rela.size; i += sizeof(Rela)) {
+      const auto r = read<Rela>(rela.offset + i);
+      require((r.info >> 32) < sym.size / sizeof(Symbol));
+      if ((r.info >> 32) != index) continue;
+      require(!slot && Word(r.info) == 1026 && !r.addend && !(r.offset & 7),
+              "R_AARCH64_JUMP_SLOT が不正です");
+      slot = r.offset;
+    }
+    require(slot, "GetInstance の再配置がありません");
+    load(slot, 8, 2);
+
+    // 配置順に頼らず、ADRP・LDR・ADD が同じ再配置先を指すことを確かめる。
+    Address found = 0;
+    for (Address i = 0; i + 16 <= plt.size; i += 4) {
+      const auto at = plt.offset + i;
+      const auto page = read<Word>(at);
+      if ((page & 0x9f00001f) != 0x90000010) continue;
+      const auto ldr = read<Word>(at + 4), add = read<Word>(at + 8);
+      if ((ldr & 0xffc003ff) != 0xf9400211 || (add & 0xffc003ff) != 0x91000210 ||
+          imm12(ldr) * 8 != imm12(add)) continue;
+      auto branch = read<Word>(at + 12);
+      if (branch == 0xd503219f && i + 20 <= plt.size) branch = read<Word>(at + 16);
+      if (branch != 0xd61f0220) continue;
+      const Word imm = (((page >> 5) & 0x7ffff) << 2) | ((page >> 29) & 3);
+      const Address pc = plt.va + i;
+      if (relative(pc & ~Address{4095}, extend(imm, 21) * 4096) + imm12(add) != slot) continue;
+      require(!found, "GetInstance の PLT が複数あります");
+      found = pc - (i && read<Word>(at - 4) == 0xd503245f ? 4 : 0);
+    }
+    require(found, "GetInstance の PLT を解決できません");
+    return found;
+  }
+
+  // 公開関数の範囲を優先し、非公開関数はアンワインド表の先頭アドレスで区切る。
+  std::pair<Address, Address> bounds(Address pc) const {
+    Address begin = text.va, end = text.va + text.size;
+    for (auto [first, last] : functions) {
+      if (first <= pc && pc < last) return {first, last};
+      if (last <= pc) begin = std::max(begin, last);
+      if (first > pc) end = std::min(end, first);
+    }
+    for (const auto &s : sections) {
+      if (name(sections[header.shstr], s.name) != ".eh_frame_hdr" || s.size < 12 ||
+          read<Word>(s.offset) != 0x3b031b01) continue;
+      const auto count = read<Word>(s.offset + 8);
+      require(count <= (s.size - 12) / 8);
+      for (Address i = 0; i < count; ++i) {
+        const auto entry = relative(s.va, read<int32_t>(s.offset + 12 + i * 8));
+        if (entry <= pc) begin = std::max(entry, begin);
+        else { end = std::min(entry, end); break; }
+      }
+      return {begin, end};
+    }
+    // 関数表のない場合も、直近の復帰命令を越えて別関数の特徴を採用しない。
+    const auto returns = [](Word w) {
+      return (w & 0xfffffc1f) == 0xd65f0000 || w == 0xd65f0bff || w == 0xd65f0fff;
+    };
+    Address left = pc, right = pc + 4;
+    while (left >= begin + 4 && pc - left < 16384 && !returns(code(left - 4))) left -= 4;
+    while (right + 4 <= end && right - pc < 16384 && !returns(code(right))) right += 4;
+    return {left, right};
+  }
+
+  Address cave(Address length, bool patched) const {
+    const auto &p = segments[executable];
+    require(p.filesz == p.memsz && p.filesz > (patched ? length : 0) && !(p.flags & 2));
+    const auto originalSize = p.filesz - (patched ? length : 0);
+    const Address start = p.offset + originalSize, va = p.va + originalSize;
+    check(start, length);
+    require(!((start | va) & 3) && va <= UINT64_MAX - length &&
+            (va - 1) / 4096 == (va + length - 1) / 4096,
+            "実行ページ末尾の余白が不足しています");
+    auto separate = [&](Address offset, Address size) {
+      require(!size || start + length <= offset || offset + size <= start, "余白が使用されています");
+    };
+    separate(0, header.phoff + header.phnum * sizeof(Segment));
+    separate(header.shoff, header.shnum * sizeof(Section));
+    for (const auto &other : segments) {
+      if (&other == &p) continue;
+      separate(other.offset, other.filesz);
+      if (other.type == 1) {
+        require(other.va + other.memsz <= va || other.va >= va + length);
+        if (other.va > p.va) require(other.offset >= start + length, "次の PT_LOAD と重なります");
+      }
+    }
+    Address last = p.offset;
+    for (const auto &s : sections) {
+      if (s.type != 8) separate(s.offset, s.size);
+      if (!(s.flags & 2) || !s.size) continue;
+      require(s.va + s.size <= va || s.va >= va + length);
+      if (s.va >= p.va && s.va < va) last = std::max(last, s.offset + s.size);
+    }
+    // フックだけ元に戻された場合も、セクション外の古いコードを残して再拡張しない。
+    require(last <= start && std::all_of(bytes.begin() + last, bytes.begin() + start,
+                                         [](uint8_t b) { return !b; }), "実行領域の末尾が不正です");
+    if (!patched) {
+      require(std::all_of(bytes.begin() + start, bytes.begin() + start + length,
+                          [](uint8_t b) { return !b; }), "未使用の余白がありません");
+    }
+    return va;
+  }
+};
+
+constexpr Word strW = 0xb9000000, ldrW = 0xb9400000, ldrX = 0xf9400000;
+constexpr Word ldpW = 0x29400000;
+constexpr Word strB = 0x39000000, ldrB = 0x39400000, strH = 0x79000000;
+constexpr Word strX = 0xf9000000, strS = 0xbd000000, addX = 0x91000000;
+constexpr Word opcode(Word w) { return w & 0xffc00000; }
+constexpr unsigned scale(Word op) { return 1u << (op >> 30); }
+constexpr unsigned displacement(Word w) { return imm12(w) * scale(w); }
+Word memory(Word op, unsigned reg, unsigned base, unsigned offset) {
+  require(!(offset % scale(op)) && offset / scale(op) < 4096 && base < 32 && reg < 32);
+  return op | ((offset / scale(op)) << 10) | (base << 5) | reg;
+}
+Word move(unsigned value, unsigned shift = 0, bool keep = false) {
+  require(value <= 65535 && (shift == 0 || shift == 16));
+  return (keep ? 0x72800001 : 0x52800001) | (value << 5) | (shift << 17);
+}
+
+struct Sat {
+  unsigned object, first, second, third;
+};
+struct Mcx {
+  unsigned config, count, tele2;
+  unsigned first, second, skip, tele1, threshold, upper, wide, zoom;
+};
+struct Site {
+  Address pc;
+  Word original;
+  std::optional<Sat> sat;
+  Mcx mcx{};
+};
+
+constexpr size_t satWords = 12, mcxWords = 32;
+constexpr unsigned policyOffset = 0xd0;
+constexpr Word policyBit = 24;
+constexpr Word ret = 0xd65f03c0;
+Word testPolicy(unsigned distance) {
+  return 0x36000000 | (policyBit << 19) | (distance << 5);
+}
+
+Code trampoline(const Site &site, Address va, Address plt) {
+  const auto policy = memory(ldrX, 0, 0, policyOffset);
+  if (site.sat) {
+    const auto &s = *site.sat;
+    // 合流点のロード先 rt(site.original) は全経路共通の ArcsoftSATWrapper*（m3q では [sp, #0xb0]）。
+    // findSat が saved(rt(site.original)) を確認するため、GetInstance@plt の呼び出し後も保持される。
+    // 50MP 分岐の局所レジスタ rn(obj) は通常経路では this が未設定なので、書き込み先に使わない。
+    // 合流点のロードを先に実行し、CFI が参照する x9 と戻り先を保護する。
+    // スタック上の初期化引数は必ず SP の復元後に書き換える。
+    return {site.original, 0xa9bf7be9, bl(va + 8, plt), policy, 0xa8c17be9,
+            testPolicy(satWords - 1 - 5), move(1),
+            memory(strW, 1, rt(site.original), s.object), memory(strW, 1, 31, s.first),
+            memory(strW, 1, 31, s.second), memory(strW, 1, 31, s.third), ret};
+  }
+  const auto &m = site.mcx;
+  const auto cfg = m.config;
+  constexpr unsigned done = mcxWords - 2;
+  // 奇数かつ 255 を超える変位は STURH に入らないので、x2 に実効アドレスを作る。
+  auto address = [cfg](unsigned offset) {
+    require(offset < 4096);
+    return addX | (offset << 10) | (cfg << 5) | 2;
+  };
+  // 設定が無効、4 眼未満、または望遠の片方が無効なら復元した LDP へ直行する。
+  return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe, testPolicy(done - 4),
+          memory(ldrW, 1, cfg, m.count), 0x7100103f, 0x5400000b | ((done - 7) << 5),
+          memory(ldrB, 1, cfg, m.tele1), 0x34000001 | ((done - 9) << 5),
+          memory(ldrB, 1, cfg, m.tele2), 0x34000001 | ((done - 11) << 5),
+          move(0x103), address(m.first), memory(strH, 1, 2, 0),
+          address(m.second), memory(strH, 1, 2, 0),
+          move(1), memory(strW, 1, cfg, m.skip), memory(strB, 31, cfg, m.tele1),
+          move(0xf99a), move(0x4479, 16, true), memory(strW, 1, cfg, m.threshold),
+          move(0xffff), move(0x416f, 16, true), memory(strW, 1, cfg, m.upper),
+          move(0x4000, 16), memory(strW, 1, cfg, m.wide),
+          move(0x4120, 16), memory(strW, 1, cfg, m.zoom), site.original, ret};
+}
+
+// フック点の BL を辿り、上書きされた元命令を取り出す。通常の関数呼び出しは除外する。
+Word originalAt(const Elf &elf, Address pc, bool sat) {
+  const auto w = elf.code(pc);
+  if (!call(w)) return w;
+  const auto &p = elf.segments[elf.executable];
+  const Address target = called(pc, w);
+  const Address length = ((sat ? satWords : mcxWords) + 1) * 4;
+  if (p.filesz < length || target != p.va + p.filesz - length) return w;
+  return elf.read<Word>(p.offset + p.filesz - length + (sat ? 0 : (mcxWords - 2) * 4));
+}
+
+bool policyLoad(const Elf &elf, Address begin, Address end) {
+  for (Address pc = begin; pc + 8 <= end; pc += 4) {
+    const auto w = elf.code(pc);
+    if (!call(w) || called(pc, w) != elf.getInstance) continue;
+    const auto load = elf.code(pc + 4);
+    if (rn(load) == 0 && displacement(load) == policyOffset &&
+        ((opcode(load) == ldrW && rt(load) == 0) || (opcode(load) == ldrX && rt(load) != 31)))
+      return true;
+  }
+  return false;
+}
+
+void findSat(const Elf &elf, Address pc, std::vector<Site> &sites) {
+  const auto reg = rt(elf.code(pc));
+  if (reg == 31 || pc + 24 > elf.text.va + elf.text.size) return;
+  const auto obj = elf.code(pc + 4), a = elf.code(pc + 8), b = elf.code(pc + 12), c = elf.code(pc + 16);
+  // rn(obj) は 50MP 分岐の命令パターンの照合にだけ使う。
+  if (!saved(rn(obj)) || rn(obj) == reg || rn(a) != 31 || rn(b) != 31 || rn(c) != 31) return;
+  for (auto w : {obj, a, b, c}) if (opcode(w) != strW || rt(w) != reg) return;
+  const Sat sat{displacement(obj), displacement(a), displacement(b), displacement(c)};
+  if (sat.object != 0xa0 || sat.first != 0x3f4 || sat.second != 0x404 || sat.third != 0x414) return;
+  const auto [begin, end] = elf.bounds(pc);
+  if (!policyLoad(elf, begin, end)) return;
+  for (Address hook = pc + 20; hook <= pc + 20 + 8 * 4 && hook + 4 <= end; hook += 4) {
+    const auto w = originalAt(elf, hook, true);
+    if (opcode(w) == ldrX && rn(w) == 31 && saved(rt(w)) && displacement(w) + 8 <= sat.first)
+      sites.push_back({hook, w, sat});
+  }
+}
+
+// 50MP 分岐で構成される整数値と、構造体から計算したアドレスを区別して追跡する。
+struct Registers {
+  using Value = std::optional<Word>;
+  std::array<Value, 32> values{}, addresses{}, floats{};
+
+  void update(Word w, unsigned cfg) {
+    const unsigned dest = rt(w);
+    if (call(w) || (w & 0xfc000000) == 0x14000000) {
+      *this = {};
+      return;
+    }
+    if (opcode(w) == strW || opcode(w) == strB || opcode(w) == strH ||
+        opcode(w) == strX || opcode(w) == strS || dest == 31) return;
+    if ((w & 0xffe01fe0) == 0x1e201000) {
+      // FMOV の 8 ビット即値を単精度のビット列へ展開する。
+      const Word imm = (w >> 13) & 255;
+      floats[dest] = ((imm & 128) << 24) | ((imm & 64) ? 0x3e000000 : 0x40000000) |
+                     ((imm & 63) << 19);
+      return;
+    }
+    if ((w & 0xfffffc00) == 0x1e270000) {
+      floats[dest] = values[rn(w)];
+      return;
+    }
+    if (opcode(w) == 0xbd400000) {
+      floats[dest].reset();
+      return;
+    }
+    Value value, address;
+    const Word shift = ((w >> 21) & 1) * 16;
+    const Word part = ((w >> 5) & 0xffff) << shift;
+    switch (w & 0xffc00000) {
+      case 0x52800000: value = part; break;
+      case 0x12800000: value = ~part; break;
+      case 0x72800000:
+        if (values[dest]) value = (*values[dest] & ~(0xffffu << shift)) | part;
+        break;
+      case addX:
+        if (rn(w) == cfg) address = imm12(w);
+        break;
+      case 0x32000000: {
+        // WZR に対する ORR 即値も MOV の別表記として扱う。
+        const auto ones = (w >> 10) & 63;
+        if (rn(w) == 31 && ones < 31)
+          value = std::rotr((Word{2} << ones) - 1, int(rm(w)));
+        break;
+      }
+      default:
+        if ((w & 0xffe0ffe0) == 0x2a0003e0) value = values[rm(w)];
+        break;
+    }
+    values[dest] = value;
+    addresses[dest] = address;
+  }
+};
+
+bool skipBlock(const Elf &elf, Address begin, Address end, Mcx &result) {
+  // 部分一致したフィールドを別の探索範囲に持ち越さない。
+  Mcx m = result;
+  Registers regs;
+  unsigned matches = 0;
+  Address first = 0;
+  for (Address pc = begin; pc + 4 <= end; pc += 4) {
+    const Word w = elf.code(pc);
+    const auto op = opcode(w), r = rt(w), base = rn(w);
+    const auto value = op == strS ? regs.floats[r] : regs.values[r];
+    unsigned offset = displacement(w);
+    unsigned *field = nullptr;
+    if (op == strH && value == 0x103 && regs.addresses[base]) {
+      offset += *regs.addresses[base];
+      if (offset == 0x181) field = &m.first;
+      if (offset == 0x1d1) field = &m.second;
+    }
+    if (base == m.config) {
+      if (op == strB && r == 31 && offset == 0xa2) field = &m.tele1;
+      if (op == strW && offset == 0x30 && value == 1) field = &m.skip;
+      if (op == strW || op == strS) {
+        if (offset == 0x98 && value == 0x4479f99a) field = &m.threshold;
+        if (offset == 0x7c && value == 0x416fffff) field = &m.upper;
+        if (offset == 0x88 && value == 0x40000000) field = &m.wide;
+        if (offset == 0x1d8 && value == 0x41200000) field = &m.zoom;
+      }
+    }
+    if (field) {
+      if (*field) return false;
+      *field = offset;
+      if (matches == 0) first = pc;
+      ++matches;
+      if (pc - first > 40 * 4) return false;
+    }
+    regs.update(w, m.config);
+  }
+  if (matches != 8) return false;
+  result = m;
+  return true;
+}
+
+bool thresholds(const Elf &elf, Address begin, Address hook, unsigned cfg) {
+  bool pair = false, boundary = false, next = false;
+  std::array<bool, 32> high{};
+  for (auto pc = std::max(begin, hook - std::min<Address>(hook, 128 * 4)); pc < hook; pc += 4) {
+    const auto w = elf.code(pc);
+    if (rn(w) == cfg) {
+      if (opcode(w) == strX && displacement(w) == 0x90) pair = true;
+      if (opcode(w) == strW && displacement(w) == 0x98 && high[rt(w)]) boundary = true;
+      if (opcode(w) == strS && displacement(w) == 0x9c) next = true;
+    }
+    if (call(w)) high.fill(false);
+    if (opcode(w) != strW && opcode(w) != strX && opcode(w) != strS)
+      high[rt(w)] = (w & ~31u) == (0x72a00000u | (0x403f << 5)) && rt(w) != 31;
+  }
+  return pair && boundary && next;
+}
+
+void findMcx(const Elf &elf, Address pc, std::vector<Site> &sites) {
+  const auto combine = elf.code(pc + 4), zero = elf.code(pc + 8);
+  if ((combine & 0xffe0fc00) != 0x2a000000 || rt(combine) == 31 ||
+      (zero & 0xff000000) != 0x34000000 || rt(zero) != rt(combine)) return;
+  const auto ldp = originalAt(elf, pc, false);
+  if ((ldp & 0xffff8000) != (ldpW | (0x4c / 4 << 15)) || !saved(rn(ldp))) return;
+  const auto cfg = rn(ldp), a = rt(ldp), b = (ldp >> 10) & 31;
+  if (a == b || a == 31 || b == 31 || a == cfg || b == cfg) return;
+  if (rn(combine) != a || rm(combine) != b || rt(combine) == cfg) return;
+  const auto [begin, end] = elf.bounds(pc);
+  if (pc + 12 > end || !thresholds(elf, begin, pc, cfg)) return;
+  const auto target = relative(pc + 8, extend(zero >> 5, 19) * 4);
+  if (target < begin || target >= end) return;
+
+  Mcx m{};
+  m.config = cfg;
+  unsigned enabled = 0;
+  // カメラ数は合流点の前後、各カメラの有効フラグは合流後だけで確認する。
+  const auto first = std::max(begin, pc - std::min<Address>(pc, 96 * 4));
+  const auto last = std::min(end - 4, pc + 96 * 4);
+  for (auto at = first; at <= last; at += 4) {
+    const auto w = elf.code(at);
+    if (rn(w) != cfg || rt(w) == 31) continue;
+    const auto op = opcode(w);
+    if (((op == ldrW || op == strW) && displacement(w) == 0x24) ||
+        (op == ldpW && ((w >> 15) & 0x7f) * 4 == 0x24))
+      m.count = 0x24;
+    if (at >= pc + 12 && op == ldrB && enabled < 4 && displacement(w) == 0xa0 + enabled) {
+      if (++enabled == 4) m.tele2 = displacement(w);
+    }
+  }
+  if (enabled != 4 || !m.count) return;
+  // m3q の 50MP 分岐は合流点より前にある。合流後にある従来の配置にも対応する。
+  if (skipBlock(elf, std::max(begin, pc - std::min<Address>(pc, 400 * 4)), pc, m) ||
+      skipBlock(elf, pc + 12, std::min(end, pc + 320 * 4), m))
+    sites.push_back({pc, ldp, std::nullopt, m});
+}
+
+Site locate(const Elf &elf) {
+  std::vector<Site> sites;
+  const auto end = elf.text.va + elf.text.size;
+  for (auto pc = elf.text.va; pc + 12 <= end; pc += 4) {
+    const auto w = elf.code(pc);
+    if ((w & ~31u) == 0x52800020) findSat(elf, pc, sites);
+    if ((w & 0xffff8000) == 0x29498000 || call(w)) findMcx(elf, pc, sites);
+    require(sites.size() <= 1, "フック候補が複数あります");
+  }
+  require(!sites.empty(), "対応する HAL の命令列を特定できません");
+  return sites.front();
+}
+
+void process(Bytes &data, bool verifyOnly) {
+  Elf elf(data);
+  const auto site = locate(elf);
+  const auto instruction = elf.code(site.pc);
+  const bool patched = call(instruction);
+  require(patched || !verifyOnly, "パッチ未適用です");
+  const Address words = site.sat ? satWords : mcxWords;
+  // RET 直後の 1 ワードに元命令の反転値を保存し、別の有効なロードへの改変も検出する。
+  const auto length = (words + 1) * 4;
+  const auto va = elf.cave(length, patched);
+  const auto branch = bl(site.pc, va);
+  auto expected = trampoline(site, va, elf.getInstance);
+  require(expected.size() == words);
+  expected.push_back(~site.original);
+  auto p = elf.segments[elf.executable];
+  const auto offset = p.offset + (va - p.va);
+  if (patched) {
+    require(called(site.pc, instruction) == va && instruction == branch &&
+            !std::memcmp(data.data() + offset, expected.data(), length),
+            "フックまたはトランポリンが一致しません");
+    return;
+  }
+  elf.write(elf.text.offset + (site.pc - elf.text.va), branch);
+  std::memcpy(data.data() + offset, expected.data(), length);
+  p.filesz += length;
+  p.memsz += length;
+  elf.write(elf.header.phoff + elf.executable * sizeof(Segment), p);
+}
+
+Bytes readFile(const char *path) {
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  auto length = file.tellg();
+  require(length > 0 && length <= 256 * 1024 * 1024, "ファイルを読み込めません");
+  Bytes data(static_cast<size_t>(length));
+  require(bool(file.seekg(0).read(reinterpret_cast<char *>(data.data()), length)));
+  return data;
+}
+
+bool writeAll(int fd, const Bytes &data) {
+  size_t offset = 0;
+  while (offset < data.size()) {
+    const auto written = ::write(fd, data.data() + offset, data.size() - offset);
+    if (written < 0 && errno == EINTR) continue;
+    if (written <= 0) return false;
+    offset += static_cast<size_t>(written);
+  }
+  while (::fsync(fd) != 0) {
+    if (errno != EINTR) return false;
+  }
+  return true;
+}
+
+void patchFile(const char *input, const char *output) {
+  auto data = readFile(input);
+  process(data, !output);
+  if (!output) return;
+  std::string temp = std::string(output) + ".XXXXXX";
+  const int fd = mkstemp(temp.data());
+  require(fd >= 0, "一時ファイルを作成できません");
+  const bool written = writeAll(fd, data);
+  const auto closed = close(fd);
+  try {
+    require(written && !closed, "ファイルを書き込めません");
+    auto check = readFile(temp.c_str());
+    require(check == data);
+    process(check, true);
+    require(!std::rename(temp.c_str(), output), "ファイルを置換できません");
+  } catch (...) {
+    std::remove(temp.c_str());
+    throw;
+  }
+}
+
+int run(int argc, const char *const *argv) {
+  if (argc != 3) return 2;
+  try {
+    const std::string_view option(argv[1]);
+    if (option == "--is-patched" || option == "--verify-only") patchFile(argv[2], nullptr);
+    else if (option.starts_with("--")) return 2;
+    else patchFile(argv[1], argv[2]);
+    return 0;
+  } catch (const std::exception &error) {
+    std::fprintf(stderr, "%s\n", error.what());
+    return 1;
+  }
+}
+}
+
+#ifndef PATCHER_TEST
+int main(int argc, char **argv) {
+  const int status = run(argc, argv);
+  if (status == 2)
+    std::fprintf(stderr, "使い方：patch_camera_hal <入力.so> <出力.so> または patch_camera_hal (--is-patched | --verify-only) <入力.so>\n");
+  return status;
+}
+#endif

@@ -1,0 +1,76 @@
+package net.ryuya_dev.galaxycamera
+
+import net.ryuya_dev.galaxycamera.CompanionStatus.shouldAutoUpdate
+import net.ryuya_dev.galaxycamera.CompanionStatus.state
+import org.junit.Assert.*
+import org.junit.Test
+
+class CompanionStatusTest {
+    private val active = mapOf(
+        "debug.galaxycameratools.tele3x_hal" to "1",
+        "debug.galaxycameratools.tele3x_hal_state" to "active",
+        "debug.galaxycameratools.tele3x_hal_ver" to "2",
+        "debug.galaxycameratools.tele3x_hal_proc" to "vendor.samsung.hardware.camera.provider-service_64",
+    )
+
+    @Test
+    fun activeRequiresFlagAndStateAndCurrentOrNewerVersion() {
+        assertEquals(active.keys, CompanionStatus.keys.toSet())
+        for (bundled in 1..2) {
+            assertEquals(CompanionState.ACTIVE, state(active, bundled, false))
+            assertFalse(shouldAutoUpdate(active, bundled, false))
+        }
+        for (props in listOf(
+            emptyMap(), active - CompanionStatus.HAL, active - CompanionStatus.STATE,
+            active + (CompanionStatus.HAL to "0"), active + (CompanionStatus.STATE to "disabled"),
+            active + (CompanionStatus.STATE to "unsupported_device"),
+        )) {
+            assertEquals(CompanionState.NOT_INSTALLED, state(props, 2, false))
+            assertFalse(shouldAutoUpdate(props, 2, false))
+        }
+    }
+
+    @Test
+    fun versionMustBePositiveAndNumericForUpdates() {
+        for (version in listOf("", "0", "-1", "1.0.0", "2147483648")) {
+            val props = active + (CompanionStatus.VERSION to version)
+            assertFalse(shouldAutoUpdate(props, 3, false))
+            assertEquals(CompanionState.NOT_INSTALLED, state(props, 3, false))
+        }
+        assertFalse(shouldAutoUpdate(emptyMap(), 3, false))
+        assertTrue(shouldAutoUpdate(mapOf(CompanionStatus.VERSION to "1"), 2, false))
+    }
+
+    @Test
+    fun failedAndStockStatesRemainVisibleUntilAnUpdateIsAvailable() {
+        for ((name, expected) in mapOf(
+            "mount_failed" to CompanionState.MOUNT_FAILED,
+            "patch_failed" to CompanionState.PATCH_FAILED,
+            "stock_active" to CompanionState.STOCK_ACTIVE,
+        )) {
+            val props = active + (CompanionStatus.HAL to "0") + (CompanionStatus.STATE to name)
+            assertEquals(expected, state(props, 2, false))
+            assertEquals(expected, state(props - CompanionStatus.VERSION, 2, false))
+            assertEquals(CompanionState.UPDATE_AVAILABLE, state(props, 3, false))
+            assertTrue(shouldAutoUpdate(props, 3, false))
+            assertEquals(CompanionState.PENDING_REBOOT, state(props, 3, true))
+        }
+    }
+
+    @Test
+    fun pendingInstallSupersedesAbsentOrOldPropertiesUntilReboot() {
+        val stage = CompanionStage(3, 42, noMetamoduleWarning = true)
+        assertTrue(stage.isPendingReboot(42, 3))
+        assertTrue(stage.isPendingReboot(42, 2))
+        assertFalse(stage.isPendingReboot(42, 4))
+        assertFalse(stage.isPendingReboot(43, 3))
+        assertEquals(CompanionState.PENDING_REBOOT, state(emptyMap(), 3, true))
+        assertEquals(CompanionState.UPDATE_AVAILABLE, state(active, 3, false))
+        assertTrue(shouldAutoUpdate(active, 3, false))
+        assertFalse(shouldAutoUpdate(active, 3, true))
+        assertEquals(CompanionState.PENDING_REBOOT, state(active, 3, true))
+        val updated = active + (CompanionStatus.VERSION to "3")
+        assertEquals(CompanionState.PENDING_REBOOT, state(updated, 3, true))
+        assertEquals(CompanionState.ACTIVE, state(updated, 3, false))
+    }
+}

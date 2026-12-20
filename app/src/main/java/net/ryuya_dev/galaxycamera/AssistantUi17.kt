@@ -7,7 +7,6 @@ import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import net.ryuya_dev.galaxycamera.compat.compatibleName
 import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationHandler
-import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.HashMap
 import java.util.WeakHashMap
@@ -17,6 +16,14 @@ import kotlin.jvm.JvmStatic
 /** Camera Assistant の標準設定画面と共有設定を連携する。 */
 class AssistantUi17(runtime: HostRuntime) {
     internal data class SwitchSpec(val key: String, val titleRes: Int, val summaryRes: Int)
+
+    internal data class GroupSpec(
+        val key: String,
+        val order: Int,
+        val titleRes: Int,
+        val switches: List<SwitchSpec>,
+        val showApplyHint: Boolean = false,
+    )
 
     private val rt: HostRuntime
     private val states: MutableMap<Any?, AssistantUi17.State?> =
@@ -61,6 +68,7 @@ class AssistantUi17(runtime: HostRuntime) {
             "onDestroy",
             object : ModernHook.Callback() {
                 override fun beforeHookedMethod(p: ModernHook.Param) {
+                    if (resumed.get() === p.thisObject) resumed.clear()
                     states.remove(p.thisObject)
                 }
             },
@@ -95,101 +103,73 @@ class AssistantUi17(runtime: HostRuntime) {
         val host = Reflect.call(fragment, "requireContext") as Context
         val strings = host.createPackageContext(BuildConfig.APPLICATION_ID, 0)
         rt.guard.arm()
-        val group = category!!.getConstructor(Context::class.java).newInstance(host)
-        AssistantUi17.call(group, "setKey", String::class.java, "galaxycamera.category")
-        AssistantUi17.call(
-            group,
-            "setTitle",
-            CharSequence::class.java,
-            strings.getText(R.string.app_name),
-        )
-        AssistantUi17.call(group, "setOrder", Int::class.javaPrimitiveType, 10000)
-        AssistantUi17.call(screen, "addPreference", preference, group)
         val created = State(screen)
-        states.put(fragment, created)
-        val nativeSwitch =
-            DexSymbols.findClass(
-                "com.samsung.android.app.cameraassistant.CameraSwitchPreference",
-                false,
-                rt.loader,
-            )
-        for (spec in visibleSwitches(UltraTeleDeviceSupport.isSupported(host))) {
-            val key = spec.key
-            val pref =
-                nativeSwitch
-                    .getConstructor(Context::class.java, AttributeSet::class.java)
-                    .newInstance(host, null)
-            AssistantUi17.call(pref, "setKey", String::class.java, "galaxycamera." + key)
-            AssistantUi17.call(pref, "setPersistent", Boolean::class.javaPrimitiveType, false)
-            var title = strings.getText(spec.titleRes)
-            if (ConfigProvider.ANIMATION == key)
-                title = strings.getText(R.string.tab_raw).toString() + ": " + title
-            AssistantUi17.call(pref, "setTitle", CharSequence::class.java, title)
-            AssistantUi17.call(
-                pref,
-                "setSummary",
-                CharSequence::class.java,
-                strings.getText(spec.summaryRes),
-            )
-            val callback =
-                Proxy.newProxyInstance(
-                    rt.loader,
-                    arrayOf<Class<*>?>(changeListener),
-                    InvocationHandler { proxy: Any?, method: Method?, args: Array<Any?>? ->
-                        if (method!!.getDeclaringClass() == Any::class.java)
-                            return@InvocationHandler when (method!!.compatibleName()) {
-                                "equals" -> proxy === args!![0]
-                                "hashCode" -> System.identityHashCode(proxy)
-                                else -> "Galaxy Camera Tools preference"
-                            }
-                        val patternPrefix0 =
-                            method!!.compatibleName() != "onPreferenceChange" ||
-                                args == null ||
-                                args.size != 2
-                        val value = if (!patternPrefix0) args[1] as? Boolean else null
-                        if (patternPrefix0 || value == null) return@InvocationHandler false
-                        try {
-                            val next = Bundle()
-                            next.putBoolean(key, value)
-                            host
-                                .getContentResolver()
-                                .call(ConfigProvider.URI!!, "set", null, next)
-                            return@InvocationHandler true
-                        } catch (e: RuntimeException) {
-                            rt.report("ASSISTANT: unable to save setting")
-                            return@InvocationHandler false
-                        }
-                    },
-                )
-            AssistantUi17.call(pref, "setOnPreferenceChangeListener", changeListener, callback)
-            AssistantUi17.call(group, "addPreference", preference, pref)
-            created.preferences.put(key, pref)
-        }
-        val hint = preference!!.getConstructor(Context::class.java).newInstance(host)
-        AssistantUi17.call(hint, "setKey", String::class.java, "galaxycamera.apply_hint")
-        AssistantUi17.call(
-            hint,
-            "setSummary",
-            CharSequence::class.java,
-            strings.getText(R.string.apply_hint),
-        )
-        AssistantUi17.call(hint, "setSelectable", Boolean::class.javaPrimitiveType, false)
-        AssistantUi17.call(group, "addPreference", preference, hint)
-        val weak = WeakReference<AssistantUi17.State?>(created)
-        rt.onChanged(
-            Runnable {
-                val current = weak.get()
-                if (current != null)
-                    try {
-                        current.refresh()
-                    } catch (e: Exception) {
-                        rt.fail(e)
-                    }
+        val nativeSwitch = DexSymbols.findClass(
+            "com.samsung.android.app.cameraassistant.CameraSwitchPreference",
+            false,
+            rt.loader,
+        ).getConstructor(Context::class.java, AttributeSet::class.java)
+        for (section in visibleGroups(UltraTeleDeviceSupport.isSupported(host))) {
+            val group = category!!.getConstructor(Context::class.java).newInstance(host)
+            // 純正の a1.l() は未知のキーを持つカテゴリの見出しを消すため、キーは null のままにする。
+            call(group, "setTitle", CharSequence::class.java, strings.getText(section.titleRes))
+            call(group, "setOrder", Int::class.javaPrimitiveType, section.order)
+            call(screen, "addPreference", preference, group)
+            for ((index, spec) in section.switches.withIndex()) {
+                val pref = nativeSwitch.newInstance(host, null)
+                val title = strings.getText(spec.titleRes)
+                val displayTitle = if (spec.key == ConfigProvider.ANIMATION) {
+                    "${strings.getText(R.string.tab_raw)}: $title"
+                } else title
+                call(pref, "setKey", String::class.java, "galaxycamera.${spec.key}")
+                call(pref, "setOrder", Int::class.javaPrimitiveType, index)
+                call(pref, "setPersistent", Boolean::class.javaPrimitiveType, false)
+                call(pref, "setTitle", CharSequence::class.java, displayTitle)
+                call(pref, "setSummary", CharSequence::class.java, strings.getText(spec.summaryRes))
+                call(pref, "setOnPreferenceChangeListener", changeListener, settingListener(host, spec.key))
+                call(group, "addPreference", preference, pref)
+                created.preferences[spec.key] = pref
             }
-        )
+            if (section.showApplyHint) {
+                val hint = preference!!.getConstructor(Context::class.java).newInstance(host)
+                call(hint, "setKey", String::class.java, "galaxycamera.apply_hint")
+                call(hint, "setOrder", Int::class.javaPrimitiveType, section.switches.size)
+                call(hint, "setSummary", CharSequence::class.java, strings.getText(R.string.assistant_apply_hint))
+                call(hint, "setSelectable", Boolean::class.javaPrimitiveType, false)
+                call(group, "addPreference", preference, hint)
+            }
+        }
+        states[fragment] = created
         created.refresh()
         rt.report("ASSISTANT: native settings connected")
     }
+
+    private fun settingListener(host: Context, key: String): Any =
+        Proxy.newProxyInstance(
+            rt.loader,
+            arrayOf(changeListener),
+            InvocationHandler { proxy, method, args ->
+                if (method.declaringClass == Any::class.java) {
+                    return@InvocationHandler when (method.compatibleName()) {
+                        "equals" -> proxy === args?.firstOrNull()
+                        "hashCode" -> System.identityHashCode(proxy)
+                        else -> "Galaxy Camera Tools preference"
+                    }
+                }
+                if (method.compatibleName() != "onPreferenceChange" || args?.size != 2) {
+                    return@InvocationHandler false
+                }
+                val value = args[1] as? Boolean ?: return@InvocationHandler false
+                try {
+                    val next = Bundle().apply { putBoolean(key, value) }
+                    host.contentResolver.call(ConfigProvider.URI!!, "set", null, next)
+                    true
+                } catch (error: RuntimeException) {
+                    rt.report("ASSISTANT: unable to save setting")
+                    false
+                }
+            },
+        )
 
     private inner class State(root: Any) {
         @JvmField val screen: Any
@@ -214,40 +194,64 @@ class AssistantUi17(runtime: HostRuntime) {
     }
 
     companion object {
-        // Camera Assistant から変更できる項目だけを表示順に並べる。
-        internal val ASSISTANT_SWITCHES: List<SwitchSpec> =
-            listOf(
-                SwitchSpec(ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary),
-                SwitchSpec(ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary),
-                SwitchSpec(ConfigProvider.ANIMATION, R.string.raw_title, R.string.raw_summary),
-                SwitchSpec(ConfigProvider.LIGHT, R.string.light_title, R.string.light_summary),
-                SwitchSpec(ConfigProvider.FOCUS, R.string.focus_title, R.string.focus_summary),
-                SwitchSpec(
-                    ConfigProvider.PANEL_LIGHT,
-                    R.string.panel_light_title,
-                    R.string.panel_light_summary,
+        // 画面への追加順、非対応端末の除外、テストで同じ定義を共有する。
+        private val groups = listOf(
+            GroupSpec(
+                "galaxycamera.category.preview", 10000, R.string.assistant_category_preview,
+                listOf(
+                    SwitchSpec(ConfigProvider.FPS, R.string.photo_title, R.string.assistant_photo_summary),
+                    SwitchSpec(
+                        ConfigProvider.LIGHT_PREVIEW,
+                        R.string.light_preview_title,
+                        R.string.assistant_light_preview_summary,
+                    ),
+                    SwitchSpec(
+                        ConfigProvider.LENS_INDICATOR,
+                        R.string.lens_indicator_title,
+                        R.string.assistant_lens_indicator_summary,
+                    ),
                 ),
-                SwitchSpec(ConfigProvider.CAMERA2, R.string.camera2_title, R.string.camera2_summary),
-                SwitchSpec(
-                    ConfigProvider.LENS_MOTION,
-                    R.string.lens_motion_title,
-                    R.string.lens_motion_summary,
+            ),
+            GroupSpec(
+                "galaxycamera.category.lens", 10010, R.string.assistant_category_lens,
+                listOf(
+                    SwitchSpec(
+                        ConfigProvider.LENS_MOTION,
+                        R.string.lens_motion_title,
+                        R.string.assistant_lens_motion_summary,
+                    ),
+                    SwitchSpec(
+                        ConfigProvider.SKIP_TELE_3X,
+                        R.string.skip_tele_3x_title,
+                        R.string.assistant_skip_tele_3x_summary,
+                    ),
+                    SwitchSpec(ConfigProvider.ANIMATION, R.string.raw_title, R.string.assistant_raw_summary),
                 ),
-                SwitchSpec(
-                    ConfigProvider.SKIP_TELE_3X,
-                    R.string.skip_tele_3x_title,
-                    R.string.skip_tele_3x_summary,
+            ),
+            GroupSpec(
+                "galaxycamera.category.more", 10020, R.string.assistant_category_more,
+                listOf(
+                    SwitchSpec(ConfigProvider.VIDEO, R.string.video_title, R.string.assistant_video_summary),
+                    SwitchSpec(ConfigProvider.LIGHT, R.string.light_title, R.string.assistant_light_summary),
+                    SwitchSpec(ConfigProvider.FOCUS, R.string.focus_title, R.string.assistant_focus_summary),
+                    SwitchSpec(
+                        ConfigProvider.PANEL_LIGHT,
+                        R.string.panel_light_title,
+                        R.string.assistant_panel_light_summary,
+                    ),
+                    SwitchSpec(ConfigProvider.CAMERA2, R.string.camera2_title, R.string.assistant_camera2_summary),
                 ),
-                SwitchSpec(
-                    ConfigProvider.LIGHT_PREVIEW,
-                    R.string.light_preview_title,
-                    R.string.light_preview_summary,
-                ),
-            )
+                showApplyHint = true,
+            ),
+        )
+
+        internal fun visibleGroups(ultraTeleSupported: Boolean): List<GroupSpec> =
+            if (ultraTeleSupported) groups else groups.map { group ->
+                group.copy(switches = group.switches.filterNot { it.key == ConfigProvider.SKIP_TELE_3X })
+            }
 
         internal fun visibleSwitches(ultraTeleSupported: Boolean): List<SwitchSpec> =
-            if (ultraTeleSupported) ASSISTANT_SWITCHES
-            else ASSISTANT_SWITCHES.filterNot { it.key == ConfigProvider.SKIP_TELE_3X }
+            visibleGroups(ultraTeleSupported).flatMap { it.switches }
 
         @JvmStatic
         @Throws(Exception::class)

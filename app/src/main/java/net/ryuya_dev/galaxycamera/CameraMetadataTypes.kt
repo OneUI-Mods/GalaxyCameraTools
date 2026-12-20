@@ -4,5 +4,5 @@ package net.ryuya_dev.galaxycamera
 internal object CameraMetadataTypes {
     val integer: Class<Int> = Int::class.javaObjectType
     val float: Class<Float> = Float::class.javaObjectType
-    val boolean: Class<Boolean> = Boolean::class.javaObjectType
+    val long: Class<Long> = Long::class.javaObjectType
 }

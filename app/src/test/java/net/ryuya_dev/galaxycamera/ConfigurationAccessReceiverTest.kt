@@ -22,6 +22,14 @@ class ConfigurationAccessReceiverTest {
     }
 
     @Test
+    fun smartCaptureReportsStatusWithoutDexKitAccess() {
+        assertEquals(
+            ProviderGrants(read or write, 0),
+            providerGrants(ConfigProvider.SMART_CAPTURE, cameraClient = false),
+        )
+    }
+
+    @Test
     fun cameraPermissionAloneOnlyGrantsSettingsReadAccess() {
         val name = "example.camera"
         val grants = requireNotNull(providerGrants(name, cameraClient = true))

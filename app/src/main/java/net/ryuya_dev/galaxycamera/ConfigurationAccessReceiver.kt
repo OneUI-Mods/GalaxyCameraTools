@@ -31,6 +31,7 @@ internal data class ProviderGrants(val configFlags: Int, val dexKitFlags: Int)
 internal fun providerGrants(name: String, cameraClient: Boolean): ProviderGrants? {
     val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
     return when {
+        name == ConfigProvider.SMART_CAPTURE -> ProviderGrants(read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, 0)
         name in ConfigProvider.HOSTS.orEmpty() ->
             ProviderGrants(read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, read)
         cameraClient -> ProviderGrants(read, 0)
