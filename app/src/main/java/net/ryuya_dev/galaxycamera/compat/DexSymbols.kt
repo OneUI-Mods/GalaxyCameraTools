@@ -1,11 +1,13 @@
 package net.ryuya_dev.galaxycamera.compat
 
-import net.ryuya_dev.galaxycamera.BuildConfig
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import net.ryuya_dev.galaxycamera.BuildConfig
+import net.ryuya_dev.galaxycamera.ConfigurationRetries
+import net.ryuya_dev.galaxycamera.requestConfigurationAccess
 import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Member
@@ -52,12 +54,16 @@ object DexSymbols {
     private data class Snapshot(val epoch: Long, val groups: List<Group>)
 
     @Volatile private var snapshot = Snapshot(0, emptyList())
-    @Volatile private var configured = false
+    private var configured = false
     @Volatile private var prepared = false
-    @Volatile private var reviewedHost = false
+    private var reviewedHost = false
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val retries = ConfigurationRetries()
+    private var pendingRetry: Runnable? = null
     private val waiting = mutableListOf<() -> Unit>()
     private var pendingObserver: Pair<Context, ContentObserver>? = null
 
+    @Synchronized
     fun detachObserver() {
         pendingObserver?.let { (context, observer) ->
             pendingObserver = null
@@ -65,25 +71,30 @@ object DexSymbols {
         }
     }
 
-    /** Unknown host versions wait for proof without blocking the application's main thread. */
+    /** 未検証のホストではメインスレッドを止めずに解析結果を待つ。 */
     fun whenPrepared(context: Context, requireProof: Boolean = false, action: () -> Unit) {
         configure(context)
         if (context.packageName !in DexKitConfig.HOSTS) {
             action()
             return
         }
-        synchronized(waiting) {
+        synchronized(this) {
             if (!prepared && (requireProof || !reviewedHost)) {
                 waiting += action
+                // 検証が終わるまで HostRuntime は作られないため、ここから可視性を要求する。
+                if (pendingObserver == null) requestAndRetry(context)
                 return
             }
         }
         action()
     }
 
+    @Synchronized
     fun cancelPendingPreparation() {
+        main.removeCallbacksAndMessages(null)
+        pendingRetry = null
         detachObserver()
-        synchronized(waiting) { waiting.clear() }
+        waiting.clear()
     }
 
     /**
@@ -126,6 +137,7 @@ object DexSymbols {
 
     private val owners = WeakHashMap<ClassLoader, Pair<Long, Group?>>()
 
+    @Synchronized
     fun configure(context: Context) {
         if (
             configured ||
@@ -135,8 +147,7 @@ object DexSymbols {
             return
         configured = true
         DexRuntimeCache.configure(context)
-        // Known reviewed versions can retain their original guarded startup while preparing.
-        // An unknown version is blocked until its semantic result is available.
+        // 検証済みバージョンは解析と並行して起動し、未知のバージョンは結果を待つ。
         val initial = mutableListOf<Group>()
         for ((pkg, versions) in DexKitConfig.KNOWN_VERSIONS) {
             try {
@@ -152,6 +163,29 @@ object DexSymbols {
             }
         }
         snapshot = Snapshot(snapshot.epoch + 1, initial)
+        connect(context)
+    }
+
+    /** 設定取得の成功時と可視性要求後に、初期スナップショットを作り直さず接続だけを再試行する。 */
+    @Synchronized
+    fun onProviderVisible(context: Context) {
+        if (!configured || prepared || pendingObserver != null) return
+        pendingRetry?.let { main.removeCallbacks(it) }
+        pendingRetry = null
+        connect(context)
+        if (!prepared && pendingObserver == null) requestAndRetry(context)
+    }
+
+    private fun requestAndRetry(context: Context) {
+        if (pendingRetry != null) return
+        val delay = retries.nextDelay() ?: return
+        requestConfigurationAccess(context)
+        val retry = Runnable { onProviderVisible(context) }
+        pendingRetry = retry
+        main.postDelayed(retry, delay)
+    }
+
+    private fun connect(context: Context) {
         val uri = Uri.parse("content://${DexKitConfig.MODULE_ID}.dexkit/ready")
         fun read(): Boolean =
             try {
@@ -181,29 +215,33 @@ object DexSymbols {
                         )
                     }
                     snapshot = Snapshot(snapshot.epoch + 1, groups)
-                    val actions =
-                        synchronized(waiting) {
-                            prepared = true
-                            waiting.toList().also { waiting.clear() }
-                        }
-                    val main = Handler(Looper.getMainLooper())
-                    actions.forEach { main.post(it) }
+                    prepared = true
+                    waiting.forEach { main.post(it) }
+                    waiting.clear()
                     true
                 }
             } catch (_: Exception) {
                 false
             }
-        if (!read()) {
-            val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
-                    override fun onChange(selfChange: Boolean) {
+        if (read()) return
+        val observer =
+            object : ContentObserver(main) {
+                override fun onChange(selfChange: Boolean) {
+                    synchronized(this@DexSymbols) {
                         if (pendingObserver?.second === this && read()) detachObserver()
                     }
                 }
-            pendingObserver = context to observer
+            }
+        pendingObserver = context to observer
+        try {
             context.contentResolver.registerContentObserver(uri, false, observer)
-            if (read()) detachObserver()
+        } catch (_: RuntimeException) {
+            // 初回起動時はプロバイダがまだ見えず、監視登録も拒否されることがある。
+            pendingObserver = null
+            return
         }
+        // 初回の読み取りと監視登録の間に完了した場合も取りこぼさない。
+        if (read()) detachObserver()
     }
 
     private fun group(loader: ClassLoader?): Group? {

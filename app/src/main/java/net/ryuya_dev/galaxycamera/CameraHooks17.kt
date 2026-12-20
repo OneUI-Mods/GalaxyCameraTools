@@ -224,6 +224,7 @@ class CameraHooks17(runtime: HostRuntime) {
             },
         )
         PhotoPreviewStream17(rt, this).install()
+        SkipTele3x17(rt, this).install()
         PhotoZoomTiming17(rt, this).install()
         VideoModes17(rt, this).install()
         UltraWideLight17(rt).install()
@@ -247,8 +248,9 @@ class CameraHooks17(runtime: HostRuntime) {
     }
 
     fun thermalZoomLimited(): Boolean =
-        thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE || sampledHeat > 0 ||
-            (rt.configured(ConfigProvider.FPS) && reportedHeat > 0)
+        thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+            PreviewPolicy.isCameraHeatLimited(sampledHeat) ||
+            (rt.configured(ConfigProvider.FPS) && PreviewPolicy.isCameraHeatLimited(reportedHeat))
 
     fun rearCamera(): Boolean {
         val current = activity.get()
@@ -404,7 +406,9 @@ class CameraHooks17(runtime: HostRuntime) {
                 synchronized(builder) {
                     val saved = previewOverrides[builder]
 
-                    if (thermalStatus >= 3 || heat > 0) {
+                    if (thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+                        PreviewPolicy.isCameraHeatLimited(heat)
+                    ) {
                         if (saved == null) continue
                         if (saved.ownsGlobal && builder.get(fpsKey) == PREVIEW_60) {
                             armForWrite()
@@ -501,7 +505,7 @@ class CameraHooks17(runtime: HostRuntime) {
                     String.format(
                         Locale.ROOT,
                         "Photo zoom preview: %.1f fps; intervals=%d; over25ms=%d; requested=%s; result=%s;" +
-                            " exposure=%s; cameraHeat=%s",
+                            " exposure=%s; cameraHeat=%s; zoomRatio=%s; runningPhysicalId=%s; active=%s",
                         zoomIntervals * 1000000000.0 / zoomTotalNanos,
                         zoomIntervals,
                         zoomSlowIntervals,
@@ -509,6 +513,10 @@ class CameraHooks17(runtime: HostRuntime) {
                         last?.get(CaptureResult.CONTROL_AE_TARGET_FPS_RANGE),
                         last?.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                         request?.get(CAMERA_HEAT),
+                        runCatching { request?.get(SAMSUNG_ZOOM_RATIO) }.getOrNull()
+                            ?: request?.get(CaptureRequest.CONTROL_ZOOM_RATIO),
+                        last?.let(::runningPhysicalId),
+                        last?.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID),
                     ),
                 )
             zoomUntil = 0
@@ -525,6 +533,13 @@ class CameraHooks17(runtime: HostRuntime) {
         // 報告に使う最後の結果だけ、計測終了時にメタデータを読み出す。
         zoomLastResult = result
     }
+
+    // 独自キーの型は端末依存なので、計測終了時に結果に含まれるキーをそのまま使う。
+    private fun runningPhysicalId(result: TotalCaptureResult): String? =
+        runCatching {
+            val key = result.keys.firstOrNull { it.name.endsWith(".runningPhysicalId") } ?: return null
+            formatRunningPhysicalId(result.get(key))
+        }.getOrNull()
 
     private fun measure(result: TotalCaptureResult) {
         samples++
@@ -574,8 +589,18 @@ class CameraHooks17(runtime: HostRuntime) {
     }
 
     companion object {
+        internal val SAMSUNG_ZOOM_RATIO =
+            Key<Float?>("samsung.android.scaler.zoomRatio", CameraMetadataTypes.float)
         private val PREVIEW_60: Range<Int> = Range<Int>(60, 60)
         private val CAMERA_HEAT: Key<Int?> =
             Key<Int?>("samsung.android.control.overHeatHint", CameraMetadataTypes.integer)
     }
 }
+
+/** バイト列で返される物理カメラ ID は最初の NUL までを UTF-8 として表示する。 */
+internal fun formatRunningPhysicalId(value: Any?): String? =
+    when (value) {
+        is ByteArray -> value.decodeToString().substringBefore('\u0000')
+        is IntArray -> value.contentToString()
+        else -> value?.toString()
+    }

@@ -92,8 +92,8 @@ class AssistantUi17(runtime: HostRuntime) {
             return
         }
         if (Reflect.call(screen, "getPreferenceCount") as Int == 0) return
-        val host: Context? = Reflect.call(fragment!!, "requireContext") as Context?
-        val strings = host!!.createPackageContext(BuildConfig.APPLICATION_ID, 0)
+        val host = Reflect.call(fragment, "requireContext") as Context
+        val strings = host.createPackageContext(BuildConfig.APPLICATION_ID, 0)
         rt.guard.arm()
         val group = category!!.getConstructor(Context::class.java).newInstance(host)
         AssistantUi17.call(group, "setKey", String::class.java, "galaxycamera.category")
@@ -113,7 +113,7 @@ class AssistantUi17(runtime: HostRuntime) {
                 false,
                 rt.loader,
             )
-        for (spec in ASSISTANT_SWITCHES) {
+        for (spec in visibleSwitches(UltraTeleDeviceSupport.isSupported(host))) {
             val key = spec.key
             val pref =
                 nativeSwitch
@@ -151,7 +151,7 @@ class AssistantUi17(runtime: HostRuntime) {
                         try {
                             val next = Bundle()
                             next.putBoolean(key, value)
-                            host!!
+                            host
                                 .getContentResolver()
                                 .call(ConfigProvider.URI!!, "set", null, next)
                             return@InvocationHandler true
@@ -234,11 +234,20 @@ class AssistantUi17(runtime: HostRuntime) {
                     R.string.lens_motion_summary,
                 ),
                 SwitchSpec(
+                    ConfigProvider.SKIP_TELE_3X,
+                    R.string.skip_tele_3x_title,
+                    R.string.skip_tele_3x_summary,
+                ),
+                SwitchSpec(
                     ConfigProvider.LIGHT_PREVIEW,
                     R.string.light_preview_title,
                     R.string.light_preview_summary,
                 ),
             )
+
+        internal fun visibleSwitches(ultraTeleSupported: Boolean): List<SwitchSpec> =
+            if (ultraTeleSupported) ASSISTANT_SWITCHES
+            else ASSISTANT_SWITCHES.filterNot { it.key == ConfigProvider.SKIP_TELE_3X }
 
         @JvmStatic
         @Throws(Exception::class)

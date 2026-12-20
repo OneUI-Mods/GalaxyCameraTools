@@ -5,6 +5,13 @@ import org.junit.Test
 
 open class PreviewPolicyTest {
     @Test
+    fun mildCameraHeatDoesNotLimitPreviewOrZoom() {
+        assertEquals(4, PreviewPolicy.CAMERA_HEAT_LIMIT)
+        for (heat in 0..3) assertFalse("heat=$heat", PreviewPolicy.isCameraHeatLimited(heat))
+        for (heat in 4..32) assertTrue("heat=$heat", PreviewPolicy.isCameraHeatLimited(heat))
+    }
+
+    @Test
     open fun supportedNormalPhotoCanUse60() {
         assertTrue(PreviewPolicy.eligible(true, 0, 1, true, 16666667, 0))
     }

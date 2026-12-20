@@ -1,9 +1,6 @@
 package net.ryuya_dev.galaxycamera
 
-import android.app.BroadcastOptions
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
@@ -113,6 +110,7 @@ class HostRuntime(c: Context, l: ClassLoader) {
         try {
             val b = context.getContentResolver().call(ConfigProvider.URI!!, "get", null, null)
             checkNotNull(b) { "Missing configuration" }
+            DexSymbols.onProviderVisible(context)
             options = b
             guard.reset(b.getString("reset", ""))
             available = true
@@ -126,23 +124,10 @@ class HostRuntime(c: Context, l: ClassLoader) {
             if (!lastStatus.isEmpty()) sendStatus(lastStatus)
         } catch (e: RuntimeException) {
             available = false
-            // A scoped host need not declare this provider in its original manifest.
-            // Ask our explicit receiver to grant visibility, then retry off the UI thread.
+            // ホストからプロバイダが見えない場合は可視性を要求し、ワーカーで再試行する。
             val delay = retries.nextDelay()
             if (delay != null) {
-                val request =
-                    Intent()
-                        .setComponent(
-                            ComponentName(
-                                BuildConfig.APPLICATION_ID,
-                                BuildConfig.APPLICATION_ID + ".ConfigurationAccessReceiver",
-                            ),
-                        )
-                context.sendBroadcast(
-                    request,
-                    null,
-                    BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
-                )
+                requestConfigurationAccess(context)
                 worker.removeCallbacks(retry)
                 worker.postDelayed(retry, delay)
             } else ModernHook.log("Settings unavailable: " + e.javaClass.getSimpleName())

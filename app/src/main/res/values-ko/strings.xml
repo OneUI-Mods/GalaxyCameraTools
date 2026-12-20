@@ -48,6 +48,8 @@
   <string name="camera2_summary">Vector에서 선택한 일반 카메라 앱에 지원되는 추가 후면 카메라 ID를 표시합니다. 앱을 모듈 범위에 추가한 뒤 다시 시작하세요. 카메라 권한은 여전히 필요합니다. 지원되지 않는 해상도나 프레임 속도는 추가하지 않습니다. 앱에 렌즈 선택 기능이 없을 수도 있습니다.</string>
     <string name="lens_motion_title">렌즈 전환을 부드럽게</string>
     <string name="lens_motion_summary">사진 및 동영상 모드에서 화면 주사율에 맞춰 로그 곡선으로 줌 배율을 조절해 렌즈를 부드럽게 전환합니다. 슈퍼 스테디와 수평 잠금도 지원합니다.</string>
+    <string name="skip_tele_3x_title">3배 망원 렌즈 항상 사용 안 함</string>
+    <string name="skip_tele_3x_summary">3배 망원 렌즈로 자동 전환하지 않고 광각 카메라의 화면을 잘라 확대합니다. 더 확대하면 기종에 따라 5배 또는 10배 망원 렌즈로 전환할 수 있습니다(Galaxy S21 Ultra 이후의 Ultra 모델 전용).</string>
 <string name="light_preview_title">사진 미리보기 부하 줄이기</string>
 <string name="light_preview_summary">지원되는 미리보기 해상도를 낮춰 렌더링 부하를 줄입니다. 카메라를 다시 열면 적용됩니다. 저장 사진과 동영상의 해상도는 유지됩니다.</string>
 <string name="lens_motion_section">렌즈 전환</string>

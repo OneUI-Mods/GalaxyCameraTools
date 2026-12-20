@@ -48,6 +48,8 @@
   <string name="camera2_summary">向Vector中选定的普通相机应用显示支持的附加后置相机ID。将相机应用加入模块范围后重新启动。仍需相机权限。不会添加不支持的分辨率或帧率。应用自身可能不提供镜头选择。</string>
     <string name="lens_motion_title">平滑切换镜头</string>
     <string name="lens_motion_summary">在照片和视频模式下，变焦倍率沿对数曲线变化，并与屏幕刷新同步，让镜头切换更流畅。支持超级防抖和水平锁定。</string>
+    <string name="skip_tele_3x_title">始终不使用 3 倍长焦镜头</string>
+    <string name="skip_tele_3x_summary">裁切广角主摄画面，不自动切换到 3 倍长焦镜头。继续放大时，仍可根据机型切换到 5 倍或 10 倍长焦镜头（仅限 Galaxy S21 Ultra 及后续的 S 系列 Ultra 机型）。</string>
 <string name="light_preview_title">降低照片预览负载</string>
 <string name="light_preview_summary">使用较低的受支持预览分辨率以降低绘制负载。重新打开相机后生效。保留照片和视频的保存分辨率。</string>
 <string name="lens_motion_section">镜头切换</string>

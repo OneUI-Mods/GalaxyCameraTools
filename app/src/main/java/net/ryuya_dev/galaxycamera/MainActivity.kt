@@ -157,6 +157,14 @@ class MainActivity : AppCompatActivity() {
             R.string.lens_motion_title,
             R.string.lens_motion_summary,
         )
+        if (UltraTeleDeviceSupport.isSupported(this)) {
+            toggle(
+                camera,
+                ConfigProvider.SKIP_TELE_3X,
+                R.string.skip_tele_3x_title,
+                R.string.skip_tele_3x_summary,
+            )
+        }
         section(camera, R.string.video_section)
         toggle(camera, ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary)
         text(

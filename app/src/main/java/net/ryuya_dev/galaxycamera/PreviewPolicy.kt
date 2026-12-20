@@ -3,8 +3,13 @@ package net.ryuya_dev.galaxycamera
 import android.util.Size
 import kotlin.jvm.JvmStatic
 
-/* A 60 Hz display is not evidence that the camera stream can deliver 60 fps. */
+/** プレビューのストリーム性能と温度制限を判定する。 */
 object PreviewPolicy {
+    // 軽度の温度通知ではプレビューとズームの更新頻度を落とさない。
+    const val CAMERA_HEAT_LIMIT: Int = 4
+
+    fun isCameraHeatLimited(cameraHeat: Int): Boolean = cameraHeat >= CAMERA_HEAT_LIMIT
+
     @JvmStatic
     fun selectLightweightSize(
         requested: Size,

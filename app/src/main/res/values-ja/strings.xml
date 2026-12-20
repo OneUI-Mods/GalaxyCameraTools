@@ -48,6 +48,8 @@
   <string name="camera2_summary">Vectorで選択した一般のカメラアプリへ、対応する追加の背面カメラIDを公開します。使うカメラアプリをモジュールの対象に追加し、そのアプリを開き直してください。カメラ権限は必要です。非対応の解像度やfpsは追加しません。アプリ側にレンズ選択がない場合もあります。</string>
     <string name="lens_motion_title">レンズ切り替えを滑らかにする</string>
     <string name="lens_motion_summary">写真・動画モードで、画面の更新に合わせて対数カーブでズームし、レンズを滑らかに切り替えます。スーパー手ブレ補正・水平ロックにも対応します。</string>
+    <string name="skip_tele_3x_title">3倍レンズを常に使用しない</string>
+    <string name="skip_tele_3x_summary">3倍望遠レンズへの自動切り替えを止め、広角の映像をクロップします。5倍または10倍望遠への切り替えは維持します（Galaxy S21 Ultra 以降の Ultra モデル限定）。</string>
 <string name="light_preview_title">写真プレビューを軽くする</string>
 <string name="light_preview_summary">対応する範囲でプレビューの解像度を下げ、描画の負荷を抑えます。カメラを開き直すと反映されます。保存する写真・動画の解像度は維持します。</string>
 <string name="lens_motion_section">レンズ切り替えの動き</string>

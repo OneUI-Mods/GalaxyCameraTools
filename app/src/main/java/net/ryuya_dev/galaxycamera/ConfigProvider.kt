@@ -205,6 +205,7 @@ class ConfigProvider : ContentProvider() {
         const val PANEL_LIGHT: String = "camera_quick_panel_light"
         const val CAMERA2: String = "camera2_extra_lenses"
         const val LENS_MOTION: String = "camera_lens_animation"
+        const val SKIP_TELE_3X: String = "skip_tele_3x"
         const val LIGHT_PREVIEW: String = "light_photo_preview"
         const val SHUTTER_MENU: String = "show_shutter_sound_menu"
         @JvmField
@@ -226,6 +227,7 @@ class ConfigProvider : ContentProvider() {
                 ConfigProvider.PANEL_LIGHT,
                 ConfigProvider.CAMERA2,
                 ConfigProvider.LENS_MOTION,
+                ConfigProvider.SKIP_TELE_3X,
                 ConfigProvider.LIGHT_PREVIEW,
                 ConfigProvider.SHUTTER_MENU,
             )

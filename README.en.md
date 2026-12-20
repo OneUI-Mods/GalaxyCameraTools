@@ -19,9 +19,10 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 | --- | --- |
 | Samsung Camera startup optimization | Skip unnecessary broadcast receiver registrations at startup |
 | Shutter sound | Show the stock Shutter sound switch in Samsung Camera settings and remove forced playback on supported builds |
-| Photo preview | Request 60 fps for supported normal photo previews and return to stock rates during thermal protection |
+| Photo preview | Keep requesting 60 fps while zooming in supported Photo previews, including during mild heat warnings. Return to stock rates at higher temperatures |
 | Lighter photo preview | Lower the preview resolution for supported rear-camera photos while preserving saved photo resolution |
 | Samsung Camera lens switching | Zoom smoothly in the live preview in Photo and Video modes, including Super Steady and horizon lock |
+| Never use 3x telephoto lens | Galaxy S Ultra models only, starting with the Galaxy S21 Ultra. Crop the main wide camera image at 3× and allow switching to the 5× or 10× telephoto lens at higher zoom |
 | 120 fps in normal video | Add supported rear-camera FHD and UHD recording options to normal Video mode |
 | Ultrawide light | Use the stock flash and video light with the rear ultrawide lens |
 | Focus lock during flash | Hold the pre-flash focus position and restore autofocus after capture or cancellation |

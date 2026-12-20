@@ -7,7 +7,6 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader.TileMode
 import android.hardware.camera2.CaptureRequest
-import android.hardware.camera2.CaptureRequest.Key
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.view.Gravity
@@ -285,7 +284,7 @@ class PhotoPreviewTransition17(
             if (closed || retired || readyScheduled) return
             val request = result.request
             val observed =
-                readZoom { request.get(ZOOM) }
+                readZoom { request.get(CameraHooks17.SAMSUNG_ZOOM_RATIO) }
                     ?: readZoom { request.get(CaptureRequest.CONTROL_ZOOM_RATIO) }
                     ?: readZoom { result.get(CaptureResult.CONTROL_ZOOM_RATIO) }
                     ?: Float.NaN
@@ -413,7 +412,5 @@ class PhotoPreviewTransition17(
         private val backgroundBlur by lazy {
             RenderEffect.createBlurEffect(18f, 18f, TileMode.CLAMP)
         }
-        private val ZOOM: Key<Float?> =
-            Key<Float?>("samsung.android.scaler.zoomRatio", CameraMetadataTypes.float)
     }
 }

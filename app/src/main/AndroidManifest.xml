@@ -6,6 +6,6 @@
     <activity android:name=".LicensesActivity" android:exported="false"/>
     <receiver android:name=".ConfigurationAccessReceiver" android:exported="true"/>
     <provider android:name=".ConfigProvider" android:authorities="net.ryuya_dev.galaxycamera.config" android:exported="true" android:grantUriPermissions="true"/>
-    <provider android:name="net.ryuya_dev.galaxycamera.compat.DexKitProvider" android:authorities="${applicationId}.dexkit" android:exported="true" />
+    <provider android:name="net.ryuya_dev.galaxycamera.compat.DexKitProvider" android:authorities="${applicationId}.dexkit" android:exported="true" android:grantUriPermissions="true"/>
   </application>
 </manifest>
