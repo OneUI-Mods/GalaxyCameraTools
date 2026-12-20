@@ -19,14 +19,10 @@ import java.util.concurrent.Executor
 import java.util.function.Consumer
 import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmField
-import kotlin.math.log
 import kotlin.math.max
-import kotlin.math.round
 import org.json.JSONException
 
-/*
- * Samples Samsung's original nonlinear zoom curve at display time, without delayed-step backlog.
- */
+/** 表示時刻に合わせて純正ズームカーブを参照し、遅れた要求の蓄積を防ぐ。 */
 class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
     private val runtime: HostRuntime
     private val camera: CameraHooks17
@@ -46,6 +42,11 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
     @Throws(Exception::class)
     fun install() {
         runtime.onReloadReady { motion == null }
+        camera.onPause {
+            motion?.stop()
+            nativeAnimator.get()?.cancel()
+            nativeAnimator.clear()
+        }
         camera.onZoomResult(
             Consumer { result: TotalCaptureResult? ->
                 val active: PhotoZoomTiming17.Motion? = motion
@@ -123,8 +124,7 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 }
             },
         )
-        // The stock SUPER_STEADY category bypasses H2's animation entirely.
-        // Limit this override to an actual H2 invocation, never capability or touch checks.
+        // スーパー手ブレ補正時の上書きは H2 の実行中に限定し、機能判定やタッチ判定には影響させない。
         ModernHook.findAndHookMethod(
             zoomView,
             "x2",
@@ -187,10 +187,10 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 Int::class.javaPrimitiveType,
             )!!,
             ModernHook.Around { chain: Chain? ->
+                motion?.cancelForReplacement()
                 val mode = camera.mode()
                 if (!runtime.enabled(ConfigProvider.LENS_MOTION) || (mode != 0 && mode != 1))
                     return@Around chain!!.proceed()
-                if (motion != null) motion!!.returnToNative()
                 val view: View? = chain!!.getThisObject() as View?
                 val steady: Boolean =
                     mode == 1 && "SUPER_STEADY" == Reflect.get(view!!, "f").toString()
@@ -203,7 +203,7 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 } finally {
                     selecting.remove()
                 }
-                // Non-table transitions already use Samsung's own eased ValueAnimator.
+                // カーブがない遷移は純正の ValueAnimator が処理する。
                 if (selection.runner != null) {
                     try {
                         val next = Motion(selection)
@@ -274,7 +274,6 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
         @JvmField val curve: MutableList<ZoomCurve.Point?> = ArrayList<ZoomCurve.Point?>()
         @JvmField val settings: Any
         @JvmField val nativeHandler: Handler
-        @JvmField val previousFrameRate: Float
         @JvmField val duration: Int
         @JvmField val nativeDuration: Int
         @JvmField val generationField: Field
@@ -284,16 +283,13 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
         @JvmField val updateLabel: Method
         @JvmField val requests: ZoomRequestQueue
         @JvmField var started: Long = 0
-        @JvmField var sampledAt: Long = 0
-        @JvmField var lastZoom: Int = Int.MIN_VALUE
         @JvmField var frames: Int = 0
         @JvmField @Volatile var stopped: Boolean = false
         @JvmField @Volatile var display: PhotoPreviewTransition17? = null
         @JvmField @Volatile var appliedZoom: Int = Int.MIN_VALUE
         @Volatile private var cameraWrites = 0
         private var thermalPaced = false
-        private var lastCameraTarget = Int.MIN_VALUE
-        private val thermalPacer = ThermalZoomPacer()
+        private val writePacer = ZoomWritePacer()
 
         init {
             this.selection = selection
@@ -323,12 +319,11 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 (Reflect.method(selection.view.javaClass, "C2", Int::class.javaPrimitiveType))!!
             updateLabel =
                 (Reflect.method(selection.view.javaClass, "N2", Int::class.javaPrimitiveType))!!
-            previousFrameRate = selection.view.getRequestedFrameRate()
             requests =
                 ZoomRequestQueue(
                     Executor { r: Runnable? -> nativeHandler.post(r!!) },
                     ZoomRequestQueue.Writer { value: Int ->
-                        if (value != appliedZoom) {
+                        if (!stopped && value != appliedZoom) {
                             writeZoom.invoke(settings, value, zoomKey)
                             appliedZoom = value
                             cameraWrites++
@@ -347,6 +342,11 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                 )
         }
 
+        private fun isCurrentGeneration(): Boolean =
+            selection.view.isAttachedToWindow &&
+                generationField.getInt(selection.view).toLong() == selection.generation &&
+                runningField.getBoolean(selection.view)
+
         fun start() {
             if (
                 selection.mode == 0 &&
@@ -355,50 +355,56 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                     camera.highRatePreviewActive() &&
                     camera.rearCamera()
             ) {
-                try {
-                    display =
+                val target = Math.round(curve.last()!!.zoom * 1000)
+                val transition =
+                    try {
                         PhotoPreviewTransition17(
                             runtime,
                             camera.previewSurface(),
-                            curve.get(0)!!.zoom,
-                            curve.get(curve.size - 1)!!.zoom,
+                            curve.first()!!.zoom,
+                            curve.last()!!.zoom,
                             Runnable {
-                                requests.submit(
-                                    Math.round(curve.get(curve.size - 1)!!.zoom * 1000),
-                                    true,
-                                )
+                                if (stopped || !isCurrentGeneration()) {
+                                    stop()
+                                    return@Runnable
+                                }
+                                requests.submit(target, true)
                             },
                         )
-                    display!!.capture(
+                    } catch (unavailable: IllegalArgumentException) {
+                        null
+                    } catch (unavailable: ReflectiveOperationException) {
+                        null
+                    }
+                if (transition != null) {
+                    display = transition
+                    transition.capture(
                         Runnable {
-                            if (stopped) return@Runnable
-                            requests.submit(
-                                Math.round(curve.get(curve.size - 1)!!.zoom * 1000),
-                                false,
-                            )
+                            if (stopped || !isCurrentGeneration()) {
+                                stop()
+                                return@Runnable
+                            }
+                            requests.submit(target, false)
                             startFrames()
                         },
                         Runnable {
-                            if (stopped) return@Runnable
+                            if (stopped || !isCurrentGeneration()) {
+                                stop()
+                                return@Runnable
+                            }
                             display = null
                             startFrames()
                         },
                     )
                     return
-                } catch (unavailable: IllegalArgumentException) {
-                    display = null
-                    ModernHook.log("Photo display handoff: native fallback")
-                } catch (unavailable: ReflectiveOperationException) {
-                    display = null
-                    ModernHook.log("Photo display handoff: native fallback")
                 }
+                ModernHook.log("Photo display handoff: native fallback")
             }
             startFrames()
         }
 
         fun startFrames() {
             started = System.nanoTime()
-            selection.view.setRequestedFrameRate(60f)
             Choreographer.getInstance().postFrameCallback(this)
             ModernHook.log(
                 ("Lens motion: eased curve, display synchronized; mode=" +
@@ -416,14 +422,7 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             if (stopped) return
             try {
                 val elapsed = (max(0, (frameTimeNanos - started) / 1000000)).toInt()
-                if (sampledAt != 0L && frameTimeNanos - sampledAt < 16000000L && elapsed < duration) {
-                    Choreographer.getInstance().postFrameCallback(this)
-                    return
-                }
-                if (
-                    generationField.getInt(selection.view).toLong() != selection.generation ||
-                        !runningField.getBoolean(selection.view)
-                ) {
+                if (!isCurrentGeneration()) {
                     stop()
                     return
                 }
@@ -435,7 +434,6 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                     returnToNative()
                     return
                 }
-                sampledAt = frameTimeNanos
                 val value =
                     Math.round(
                         ZoomCurve.valueAt(
@@ -444,24 +442,23 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
                         ) * 1000
                     )
                 val finished = elapsed >= duration
-                if (value != lastZoom) {
-                    updateButtons.invoke(selection.view, value)
-                    updateLabel.invoke(selection.view, value)
-                    lastZoom = value
-                    frames++
-                }
+                updateButtons.invoke(selection.view, value)
+                updateLabel.invoke(selection.view, value)
+                frames++
                 val handoff = display
                 if (handoff != null) {
                     handoff.sample(value / 1000f, finished)
-                } else if (finished || value != lastCameraTarget) {
+                } else {
                     val thermal = selection.mode == 0 && camera.thermalZoomLimited()
                     thermalPaced = thermalPaced || thermal
-                    if (!thermal || thermalPacer.accept(camera.previewFrameNumber, frameTimeNanos, finished)) {
-                        lastCameraTarget = value
+                    if (writePacer.accept(
+                            value, frameTimeNanos, finished, thermal, camera.previewFrameNumber,
+                        )
+                    ) {
                         requests.submit(value, finished)
                     }
                 }
-                if (!finished) {
+                if (!finished && !stopped) {
                     Choreographer.getInstance().postFrameCallback(this)
                 }
             } catch (error: Throwable) {
@@ -473,17 +470,15 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
         fun complete() {
             if (stopped) return
             try {
-                if (
-                    generationField.getInt(selection.view).toLong() != selection.generation ||
-                        !runningField.getBoolean(selection.view)
-                ) {
+                if (!isCurrentGeneration()) {
                     stop()
                     return
                 }
                 stop()
-                (Reflect.get(selection.view, "L") as Handler).post(
-                    Reflect.get(selection.view, "S") as Runnable
-                )
+                val completion = Reflect.get(selection.view, "S") as Runnable
+                (Reflect.get(selection.view, "L") as Handler).post {
+                    if (isCurrentGeneration()) completion.run()
+                }
                 ModernHook.log("Lens motion: completed; display samples=$frames; camera writes=$cameraWrites; " +
                     "thermal pacing=$thermalPaced; target=$appliedZoom")
             } catch (error: ReflectiveOperationException) {
@@ -497,14 +492,9 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             val finalLensRequested: Boolean = display != null && appliedZoom != Int.MIN_VALUE
             stop()
             try {
-                if (
-                    generationField.getInt(selection.view).toLong() != selection.generation ||
-                        !runningField.getBoolean(selection.view)
-                )
-                    return
+                if (!isCurrentGeneration()) return
                 if (finalLensRequested) {
-                    // The camera already uses the target lens. Do not replay earlier zoom requests
-                    // on OFF.
+                    // 既に目標レンズへ切り替えた場合は、設定を切っても途中の倍率を再送しない。
                     (Reflect.get(selection.view, "S") as Runnable).run()
                     return
                 }
@@ -529,13 +519,45 @@ class PhotoZoomTiming17(runtime: HostRuntime, camera: CameraHooks17) {
             }
         }
 
+        fun cancelForReplacement() {
+            // 新しいタップに引き継ぐ際は、旧操作の完了通知や純正の続きは実行しない。
+            stop()
+        }
+
         fun stop() {
+            if (stopped) return
             stopped = true
-            if (display != null) display!!.close()
             requests.cancel()
             Choreographer.getInstance().removeFrameCallback(this)
-            selection.view.setRequestedFrameRate(previousFrameRate)
             if (motion == this) motion = null
+            display?.close()
+            display = null
         }
+    }
+}
+
+/** 表示は毎フレーム更新し、カメラへの書き込みだけを間引く。 */
+internal class ZoomWritePacer {
+    private val thermalPacer = ThermalZoomPacer()
+    private var lastTarget = Int.MIN_VALUE
+    private var lastWriteNanos = Long.MIN_VALUE
+
+    fun accept(
+        value: Int,
+        nowNanos: Long,
+        finished: Boolean,
+        thermal: Boolean,
+        previewFrame: Long,
+    ): Boolean {
+        if (!finished) {
+            // 120 Hz の 2 周期より短くし、時刻の揺れで 3 周期待つことを防ぐ。
+            if (value == lastTarget) return false
+            if (lastWriteNanos != Long.MIN_VALUE && nowNanos - lastWriteNanos < 14_000_000L)
+                return false
+            if (thermal && !thermalPacer.accept(previewFrame, nowNanos, false)) return false
+        }
+        lastTarget = value
+        lastWriteNanos = nowNanos
+        return true
     }
 }

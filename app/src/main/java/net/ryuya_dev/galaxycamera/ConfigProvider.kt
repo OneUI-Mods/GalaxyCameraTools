@@ -18,12 +18,12 @@ import kotlin.jvm.JvmField
 import kotlin.math.min
 import org.json.JSONException
 
-/* Only our UI and the scoped Camera Assistant may change settings. */
+/** 設定変更を自アプリと連携対象の Camera Assistant に限定する。 */
 class ConfigProvider : ContentProvider() {
     private val lightRelay: CameraLightRelay = CameraLightRelay()
 
     override fun onCreate(): Boolean {
-        // One-time migration keeps the old photo easing choice, then both switches are independent.
+        // 初回のみ旧設定を引き継ぎ、以降は写真のフレームレートとレンズ切り替えを個別に扱う。
         val prefs = getContext()!!.getSharedPreferences("settings", 0)
         if (!prefs.contains(ConfigProvider.LENS_MOTION))
             prefs
@@ -229,6 +229,7 @@ class ConfigProvider : ContentProvider() {
                 ConfigProvider.LIGHT_PREVIEW,
                 ConfigProvider.SHUTTER_MENU,
             )
-        @JvmField val URI: Uri? = Uri.parse("content://net.ryuya_dev.galaxycamera.config")
+        // 設定キーの参照だけなら Android の URI 生成を必要としない。
+        val URI: Uri? by lazy { Uri.parse("content://net.ryuya_dev.galaxycamera.config") }
     }
 }

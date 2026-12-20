@@ -14,8 +14,10 @@ import java.util.WeakHashMap
 import kotlin.jvm.JvmField
 import kotlin.jvm.JvmStatic
 
-/* Inserts Samsung's own preferences in Camera Assistant, backed by the shared provider. */
+/** Camera Assistant の標準設定画面と共有設定を連携する。 */
 class AssistantUi17(runtime: HostRuntime) {
+    internal data class SwitchSpec(val key: String, val titleRes: Int, val summaryRes: Int)
+
     private val rt: HostRuntime
     private val states: MutableMap<Any?, AssistantUi17.State?> =
         WeakHashMap<Any?, AssistantUi17.State?>()
@@ -111,39 +113,15 @@ class AssistantUi17(runtime: HostRuntime) {
                 false,
                 rt.loader,
             )
-        val titles =
-            intArrayOf(
-                R.string.photo_title,
-                R.string.video_title,
-                R.string.raw_title,
-                R.string.light_title,
-                R.string.focus_title,
-                R.string.panel_light_title,
-                R.string.camera2_title,
-                R.string.lens_motion_title,
-                R.string.light_preview_title,
-            )
-        val summaries =
-            intArrayOf(
-                R.string.photo_summary,
-                R.string.video_summary,
-                R.string.raw_summary,
-                R.string.light_summary,
-                R.string.focus_summary,
-                R.string.panel_light_summary,
-                R.string.camera2_summary,
-                R.string.lens_motion_summary,
-                R.string.light_preview_summary,
-            )
-        for (i in ConfigProvider.KEYS!!.indices) {
-            val key: String? = ConfigProvider.KEYS[i]
+        for (spec in ASSISTANT_SWITCHES) {
+            val key = spec.key
             val pref =
                 nativeSwitch
                     .getConstructor(Context::class.java, AttributeSet::class.java)
                     .newInstance(host, null)
             AssistantUi17.call(pref, "setKey", String::class.java, "galaxycamera." + key)
             AssistantUi17.call(pref, "setPersistent", Boolean::class.javaPrimitiveType, false)
-            var title = strings.getText(titles[i])
+            var title = strings.getText(spec.titleRes)
             if (ConfigProvider.ANIMATION == key)
                 title = strings.getText(R.string.tab_raw).toString() + ": " + title
             AssistantUi17.call(pref, "setTitle", CharSequence::class.java, title)
@@ -151,7 +129,7 @@ class AssistantUi17(runtime: HostRuntime) {
                 pref,
                 "setSummary",
                 CharSequence::class.java,
-                strings.getText(summaries[i]),
+                strings.getText(spec.summaryRes),
             )
             val callback =
                 Proxy.newProxyInstance(
@@ -236,6 +214,32 @@ class AssistantUi17(runtime: HostRuntime) {
     }
 
     companion object {
+        // Camera Assistant から変更できる項目だけを表示順に並べる。
+        internal val ASSISTANT_SWITCHES: List<SwitchSpec> =
+            listOf(
+                SwitchSpec(ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary),
+                SwitchSpec(ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary),
+                SwitchSpec(ConfigProvider.ANIMATION, R.string.raw_title, R.string.raw_summary),
+                SwitchSpec(ConfigProvider.LIGHT, R.string.light_title, R.string.light_summary),
+                SwitchSpec(ConfigProvider.FOCUS, R.string.focus_title, R.string.focus_summary),
+                SwitchSpec(
+                    ConfigProvider.PANEL_LIGHT,
+                    R.string.panel_light_title,
+                    R.string.panel_light_summary,
+                ),
+                SwitchSpec(ConfigProvider.CAMERA2, R.string.camera2_title, R.string.camera2_summary),
+                SwitchSpec(
+                    ConfigProvider.LENS_MOTION,
+                    R.string.lens_motion_title,
+                    R.string.lens_motion_summary,
+                ),
+                SwitchSpec(
+                    ConfigProvider.LIGHT_PREVIEW,
+                    R.string.light_preview_title,
+                    R.string.light_preview_summary,
+                ),
+            )
+
         @JvmStatic
         @Throws(Exception::class)
         private fun call(target: Any, name: String?, type: Class<*>?, value: Any?) {

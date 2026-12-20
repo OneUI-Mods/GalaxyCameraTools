@@ -4,21 +4,18 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
-import android.animation.ValueAnimator.AnimatorUpdateListener
-import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.util.SizeF
 import android.view.SurfaceView
 import android.view.View
+import android.view.animation.LinearInterpolator
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import kotlin.jvm.JvmStatic
-import kotlin.math.log
-import kotlin.math.max
+import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.round
 
-/* Visual lens handoff; never changes RAW capture requests, crop regions or saved settings. */
+/** レンズ切り替えの表示だけを処理し、RAW 撮影要求や保存設定には触れない。 */
 class RawLensMotion17(
     runtime: HostRuntime,
     context: Any?,
@@ -36,24 +33,18 @@ class RawLensMotion17(
     private val ratio: Float
     private val stockCurve: MutableList<ZoomCurve.Point?>?
     private val curveDuration: Int
-    private val previewScaleX: Float
-    private val previewScaleY: Float
-    private val previewPivotX: Float
-    private val previewPivotY: Float
-    private val previewFrameRate: Float
-    private val snapshotFrameRate: Float
-    private val previewClip: Rect?
+    private val snapshotHadPivot: Boolean
+    private val snapshotPivotX: Float
+    private val snapshotPivotY: Float
     private val timeout: Runnable = Runnable { this.finish() }
     private var zoom: ValueAnimator? = null
     private var fade: ValueAnimator? = null
     private var previewReady: Boolean = false
     private var travelFinished: Boolean = false
-    private var fadeFinished: Boolean = false
     private var finished: Boolean = false
-    private var progress: Float = 0f
-    private val animatedClip: Rect = Rect()
 
     init {
+        check(from != to)
         this.runtime = runtime
         this.layer = layer
         this.completed = completed
@@ -72,16 +63,13 @@ class RawLensMotion17(
         ratio =
             RawLensMotion17.fieldOfViewScale(runtime, to) /
                 RawLensMotion17.fieldOfViewScale(runtime, from)
-        check(!(!java.lang.Float.isFinite(ratio) || ratio < 0.05f || ratio > 20f)) {
+        check(ratio.isFinite() && ratio in 0.05f..20f) {
             "Unknown lens field of view"
         }
-        previewScaleX = preview.getScaleX()
-        previewScaleY = preview.getScaleY()
-        previewPivotX = preview.getPivotX()
-        previewPivotY = preview.getPivotY()
-        previewClip = preview.getClipBounds()
-        previewFrameRate = preview.getRequestedFrameRate()
-        snapshotFrameRate = snapshot.getRequestedFrameRate()
+        check(abs(ratio - 1f) > 0.001f)
+        snapshotHadPivot = snapshot.isPivotSet
+        snapshotPivotX = snapshot.pivotX
+        snapshotPivotY = snapshot.pivotY
     }
 
     fun owns(candidate: Any?): Boolean {
@@ -111,11 +99,11 @@ class RawLensMotion17(
         blur.setVisibility(if (ratio < 1f) View.VISIBLE else View.GONE)
         snapshot.setVisibility(View.VISIBLE)
         snapshot.setAlpha(1f)
-        snapshot.setPivotX(snapshot.getWidth() / 2f)
-        snapshot.setPivotY(snapshot.getHeight() / 2f)
-        snapshot.setRequestedFrameRate(60f)
-        preview.setRequestedFrameRate(60f)
-        runtime.main.postDelayed(timeout, 2000)
+        val sw = if (snapshot.width > 0) snapshot.width else preview.width
+        val sh = if (snapshot.height > 0) snapshot.height else preview.height
+        snapshot.pivotX = sw / 2f
+        snapshot.pivotY = sh / 2f
+        runtime.main.postDelayed(timeout, 1200L)
         startTravel()
         ModernHook.log(
             ("Expert RAW lens motion: field-of-view ratio=" +
@@ -128,116 +116,85 @@ class RawLensMotion17(
     fun onPreviewReady() {
         if (finished || previewReady) return
         previewReady = true
-        if (ratio < 1f) {
-            transformPreview(1f + (1f / ratio - 1f) * (1f - progress))
-            startFade()
-        } else if (travelFinished) {
-            startFade()
-        }
+        maybeFade()
     }
 
     private fun startTravel() {
-        zoom = ValueAnimator.ofFloat(0f, 1f)
-        // Prefer the exact numeric curve read from the installed stock Camera at runtime.
-        zoom!!.setInterpolator(
-            TimeInterpolator { fraction: Float ->
-                LensMotionTiming.phase(fraction)
-            },
-        )
-        zoom!!.setDuration(
-            LensMotionTiming.duration(
-                    if (stockCurve == null) (if (min(ratio, 1f / ratio) < 0.34f) 800 else 200)
-                    else curveDuration,
-                )
-                .toLong(),
-        )
-        zoom!!.addUpdateListener(
-            AnimatorUpdateListener { value: ValueAnimator? ->
-                if (finished) return@AnimatorUpdateListener
-                progress = value!!.getAnimatedValue() as Float
-                if (stockCurve != null) {
-                    val first = stockCurve.get(0)!!.zoom
-                    val last = stockCurve.get(stockCurve.size - 1)!!.zoom
-                    val current =
-                        ZoomCurve.valueAt(stockCurve, Math.round(progress * curveDuration))
-                    progress = max(0f, min(1f, (current - first) / (last - first)))
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        zoom = animator
+        // 純正カーブの緩急をそのまま使い、取得できなかったときだけ補間する。
+        animator.interpolator =
+            if (stockCurve != null) LinearInterpolator()
+            else TimeInterpolator { LensMotionTiming.phase(it) }
+        val nativeDuration =
+            if (stockCurve != null) curveDuration
+            else if (min(ratio, 1f / ratio) < 0.34f) 800 else 200
+        animator.duration = LensMotionTiming.duration(nativeDuration).toLong()
+        animator.addUpdateListener { value ->
+            if (finished) return@addUpdateListener
+            val fraction = value.animatedValue as Float
+            val progress =
+                if (stockCurve == null) fraction
+                else {
+                    val first = stockCurve.first()!!.zoom
+                    val last = stockCurve.last()!!.zoom
+                    val current = ZoomCurve.valueAt(stockCurve, Math.round(fraction * curveDuration))
+                    ((current - first) / (last - first)).coerceIn(0f, 1f)
                 }
-                if (ratio > 1f) {
-                    val scale: Float = 1f + (ratio - 1f) * progress
-                    snapshot.setScaleX(scale)
-                    snapshot.setScaleY(scale)
-                } else {
-                    val scale: Float = 1f + (ratio - 1f) * progress
-                    snapshot.setScaleX(scale)
-                    snapshot.setScaleY(scale)
-                    if (previewReady) transformPreview(1f + (1f / ratio - 1f) * (1f - progress))
-                }
-            },
-        )
-        zoom!!.addListener(
+            val scale = 1f + (ratio - 1f) * progress
+            snapshot.scaleX = scale
+            snapshot.scaleY = scale
+        }
+        animator.addListener(
             object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (finished) return
                     travelFinished = true
-                    if (ratio < 1f) {
-                        if (fadeFinished) finish()
-                    } else if (previewReady) startFade()
+                    maybeFade()
                 }
             },
         )
-        zoom!!.start()
+        animator.start()
     }
 
-    private fun transformPreview(scale: Float) {
-        preview.setPivotX(preview.getWidth() / 2f)
-        preview.setPivotY(preview.getHeight() / 2f)
-        preview.setScaleX(previewScaleX * scale)
-        preview.setScaleY(previewScaleY * scale)
-        val insetX = Math.round(preview.getWidth() * (1f - 1f / scale) / 2f)
-        val insetY = Math.round(preview.getHeight() * (1f - 1f / scale) / 2f)
-        animatedClip.set(insetX, insetY, preview.getWidth() - insetX, preview.getHeight() - insetY)
-        if (previewClip != null) animatedClip.intersect(previewClip)
-        preview.setClipBounds(animatedClip)
-    }
-
-    private fun startFade() {
-        if (finished || fade != null) return
-        fade = ValueAnimator.ofFloat(snapshot.getAlpha(), 0f)
-        fade!!.setDuration(90)
-        fade!!.addUpdateListener(
-            AnimatorUpdateListener { value: ValueAnimator? ->
-                val alpha: Float = value!!.getAnimatedValue() as Float
-                snapshot.setAlpha(alpha)
-                blur.setAlpha(alpha)
-            },
-        )
-        fade!!.addListener(
+    private fun maybeFade() {
+        if (finished || !previewReady || !travelFinished || fade != null) return
+        runtime.main.removeCallbacks(timeout)
+        val animator = ValueAnimator.ofFloat(1f, 0f)
+        fade = animator
+        animator.duration = 110L
+        animator.interpolator = TimeInterpolator { LensMotionTiming.phase(it) }
+        animator.addUpdateListener {
+            val alpha = it.animatedValue as Float
+            snapshot.alpha = alpha
+            blur.alpha = alpha
+        }
+        animator.addListener(
             object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    fadeFinished = true
-                    if (!finished && (ratio >= 1f || travelFinished)) finish()
+                    finish()
                 }
             },
         )
-        fade!!.start()
+        animator.start()
     }
 
     fun finish() {
         if (finished) return
         finished = true
         runtime.main.removeCallbacks(timeout)
-        if (zoom != null) zoom!!.cancel()
-        if (fade != null) fade!!.cancel()
-        preview.setScaleX(previewScaleX)
-        preview.setScaleY(previewScaleY)
-        preview.setPivotX(previewPivotX)
-        preview.setPivotY(previewPivotY)
-        preview.setClipBounds(previewClip)
-        preview.setRequestedFrameRate(previewFrameRate)
+        zoom?.cancel()
+        fade?.cancel()
+        if (snapshotHadPivot) {
+            snapshot.pivotX = snapshotPivotX
+            snapshot.pivotY = snapshotPivotY
+        } else {
+            // 元が自動設定なら、未レイアウト時の原点を固定せず次のサイズ変更にも追従させる。
+            snapshot.resetPivot()
+        }
         snapshot.setScaleX(1f)
         snapshot.setScaleY(1f)
         snapshot.setAlpha(1f)
-        snapshot.setRequestedFrameRate(snapshotFrameRate)
         snapshot.setVisibility(View.GONE)
         blur.setAlpha(1f)
         blur.setVisibility(View.GONE)

@@ -39,7 +39,7 @@ import kotlin.jvm.Synchronized
 import kotlin.math.log
 import kotlin.math.max
 
-/* Samsung Camera 17.0.00.43 / BZI9 only. Never shared with an Android 16 contract. */
+/** Samsung Camera 17.0.00.43 / BZI9 専用。Android 16 向けの処理とは分離する。 */
 class CameraHooks17(runtime: HostRuntime) {
     private val rt: HostRuntime
     @Volatile private var activity: WeakReference<Activity?> = WeakReference<Activity?>(null)
@@ -59,6 +59,7 @@ class CameraHooks17(runtime: HostRuntime) {
     private var nextStatisticsRead: Long = 0
     @Volatile private var focusSamples: BiConsumer<Any?, TotalCaptureResult?>? = null
     @Volatile private var zoomSamples: Consumer<TotalCaptureResult?>? = null
+    @Volatile private var pauseListener: Runnable? = null
     private val physicalFpsSupport: MutableMap<String?, Boolean?> =
         ConcurrentHashMap<String?, Boolean?>()
     private var reportedCameraId: String? = null
@@ -109,6 +110,7 @@ class CameraHooks17(runtime: HostRuntime) {
                 chain.proceed()
             } finally {
                 stopZoomMeasurement()
+                pauseListener?.run()
             }
         }
         rt.onReloadReady {
@@ -147,8 +149,7 @@ class CameraHooks17(runtime: HostRuntime) {
                 },
             )
         }
-        // Patch the actual preview builders, including paths whose vendor helpers were inlined.
-        // No global Builder.set hook and no changes to the picture/record request maps.
+        // ヘルパーがインライン化される経路でもプレビュー用のビルダーだけを変更する。
         ModernHook.findAndHookMethod(
             maker,
             "applySettings",
@@ -169,8 +170,7 @@ class CameraHooks17(runtime: HostRuntime) {
                 }
             },
         )
-        // These small calls can be inlined into connectCamDevice before the first session exists.
-        // Deoptimize only the setup method, never the repeating request or image-processing loop.
+        // 初回接続時のインライン化を避けるため、最適化の解除は初期化処理に限る。
         ModernHook.deoptimize(
             Reflect.method(
                 photoMaker,
@@ -249,6 +249,10 @@ class CameraHooks17(runtime: HostRuntime) {
 
     fun onZoomResult(listener: Consumer<TotalCaptureResult?>?) {
         zoomSamples = listener
+    }
+
+    fun onPause(listener: Runnable) {
+        pauseListener = listener
     }
 
     fun highRatePreviewActive(): Boolean {
@@ -340,8 +344,7 @@ class CameraHooks17(runtime: HostRuntime) {
         rt.report("VIDEO: disabled; restored native 30 fps selection")
     }
 
-    // The stock and lightweight Photo preview paths can ask for the same camera
-    // during one startup. Reuse its immutable characteristics across both hooks.
+    // 起動時に純正と軽量プレビューの両方から参照するカメラ特性を共有する。
     internal fun cameraCharacteristics(id: String): CameraCharacteristics? {
         capabilities[id]?.let { return it }
         val manager = rt.context.getSystemService(CameraManager::class.java) ?: return null
@@ -365,8 +368,7 @@ class CameraHooks17(runtime: HostRuntime) {
                 }
             var supported = sizes!!.get(size)
             val characteristics = cameraCharacteristics(id) ?: return
-            // Cache immutable stream capabilities; live Android/Samsung thermal limits are checked
-            // below.
+            // 固定のストリーム性能だけをキャッシュし、温度制限は毎回確認する。
             if (supported == null) {
                 val ranges =
                     characteristics.get<Array<Range<Int>?>?>(
@@ -447,8 +449,7 @@ class CameraHooks17(runtime: HostRuntime) {
                         original.ownsGlobal = true
                         original.global = global
                     }
-                    // Samsung can replace just the physical value while leaving the logical
-                    // value alone. Check both before writing and remember only values we change.
+                    // 物理カメラだけ更新される場合もあるため、論理・物理の両方を確認し変更分だけ保存する。
                     val physicalIds = if (physicalFps) (key as? Pair<*, *>)?.second as? Set<*> else null
                     for (idValue in physicalIds.orEmpty()) {
                         val physicalId = idValue as? String ?: continue
@@ -482,7 +483,7 @@ class CameraHooks17(runtime: HostRuntime) {
                 )
             }
         } catch (unsupported: IllegalArgumentException) {
-            // A stale or unsupported stream keeps the native setup, without poisoning the host.
+            // 無効なストリームは純正の設定を維持する。
             ModernHook.log(
                 "Photo preview: retaining native stream: " + unsupported.javaClass.getSimpleName(),
             )
@@ -541,7 +542,7 @@ class CameraHooks17(runtime: HostRuntime) {
             if (interval > 25000000L) zoomSlowIntervals++
         }
         zoomLastTimestamp = timestamp
-        // The report uses only the last result. Read its metadata once at the end.
+        // 報告に使う最後の結果だけ、計測終了時にメタデータを読み出す。
         zoomLastResult = result
     }
 

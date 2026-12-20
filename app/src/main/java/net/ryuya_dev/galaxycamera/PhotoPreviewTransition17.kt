@@ -2,16 +2,18 @@ package net.ryuya_dev.galaxycamera
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
-import android.animation.ValueAnimator.AnimatorUpdateListener
 import android.graphics.Bitmap
 import android.graphics.Bitmap.Config
-import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader.TileMode
+import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureRequest.Key
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.view.Gravity
 import android.view.PixelCopy
 import android.view.PixelCopy.OnPixelCopyFinishedListener
 import android.view.SurfaceView
@@ -21,91 +23,52 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.ImageView
 import android.widget.ImageView.ScaleType
 import kotlin.concurrent.Volatile
-import kotlin.math.abs
-import kotlin.math.log
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.round
 
-/*
- * One preview copy per transition; geometric motion is rendered independently of camera cadence.
- */
+/** 切り替え前の画像を一度だけ取得し、表示の更新周期に合わせて描画する。 */
 class PhotoPreviewTransition17(
-    runtime: HostRuntime,
+    private val runtime: HostRuntime,
     preview: SurfaceView?,
-    from: Float,
-    to: Float,
-    completed: Runnable,
+    private val from: Float,
+    private val to: Float,
+    private val completed: Runnable,
 ) {
-    private val runtime: HostRuntime
-    private val preview: SurfaceView
-    private val parent: FrameLayout
-    private val from: Float
-    private val to: Float
-    private val completed: Runnable
-    private val scaleX: Float
-    private val scaleY: Float
-    private val pivotX: Float
-    private val pivotY: Float
-    private val frameRate: Float
-    private val originalClip: Rect?
-    private val animatedClip: Rect = Rect()
-    private val copyTimeout: Runnable
-    private val handoffTimeout: Runnable
-    private val width: Int
-    private val height: Int
+    private val preview = requireNotNull(preview)
+    private val parent = requireNotNull(this.preview.parent as? FrameLayout)
+    private val width = this.preview.width
+    private val height = this.preview.height
+    private val arrival = ZoomArrivalTracker(from, to)
+    private var readyScheduled = false
     private var failure: Runnable? = null
     private var cover: FrameLayout? = null
     private var snapshot: ImageView? = null
     private var fade: ValueAnimator? = null
-    private var copyPending: Boolean = true
-    private var ready: Boolean = false
-    private var travelFinished: Boolean = false
-    private var fadeFinished: Boolean = false
-    @Volatile private var copied: Boolean = false
-    @Volatile private var closed: Boolean = false
-    private var matchingFrames: Int = 0
-    private var current: Float
-    private var ownsPreview: Boolean = false
+    private var copyPending = true
+    private var ready = false
+    private var travelFinished = false
+    @Volatile private var copied = false
+    @Volatile private var closed = false
+
+    private val copyTimeout = Runnable { copyFailed() }
+    private val notifyReady = Runnable {
+        if (closed) return@Runnable
+        ready = true
+        maybeFade()
+    }
+    private val handoffTimeout = Runnable {
+        if (closed || fade != null) return@Runnable
+        if (cover != null) startFade(90L) else finish()
+    }
 
     init {
         require(
-            !(preview == null ||
-                !preview.isAttachedToWindow() ||
-                !preview.getHolder().getSurface().isValid() ||
-                (preview.getParent() !is FrameLayout) ||
-                preview.getWidth() <= 0 ||
-                preview.getHeight() <= 0 ||
-                !java.lang.Float.isFinite(from) ||
-                !java.lang.Float.isFinite(to) ||
-                from <= 0 ||
-                to <= 0 ||
-                from == to)
-        ) {
-            "Preview cannot be transformed"
-        }
-        this.runtime = runtime
-        this.preview = preview
-        this.parent = (preview.getParent() as FrameLayout?)!!
-        this.from = from
-        this.to = to
-        this.current = from
-        this.completed = completed
-        width = preview.getWidth()
-        height = preview.getHeight()
-        scaleX = preview.getScaleX()
-        scaleY = preview.getScaleY()
-        pivotX = preview.getPivotX()
-        pivotY = preview.getPivotY()
-        originalClip = preview.getClipBounds()
-        frameRate = preview.getRequestedFrameRate()
-        copyTimeout = Runnable { this.copyFailed() }
-        handoffTimeout = Runnable { this.finish() }
+            width > 0 && height > 0 && samePreview() &&
+                from.isFinite() && to.isFinite() && from > 0f && to > 0f && from != to
+        ) { "Preview cannot be captured" }
     }
 
-    /*
-     * Capture before submitting the final lens request. No bitmap is copied in the animation loop.
-     */
+    /** 最終倍率をカメラへ送る前にプレビューを複製する。 */
     fun capture(captured: Runnable, fallback: Runnable?) {
         failure = fallback
         val reduction = min(1f, 1280f / max(width, height))
@@ -141,42 +104,18 @@ class PhotoPreviewTransition17(
                     }
                     runtime.main.removeCallbacks(copyTimeout)
                     try {
-                        pixels.prepareToDraw()
-                        cover = object : FrameLayout(preview.context) {
-                            override fun hasOverlappingRendering(): Boolean = to < from
-                        }
-                        cover!!.setClipChildren(true)
-                        cover!!.setClipToPadding(true)
-                        cover!!.setImportantForAccessibility(
-                            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                        )
-                        if (to < from) {
-                            val background = image(pixels)
-                            background.setRenderEffect(backgroundBlur)
-                            cover!!.addView(background, LayoutParams(-1, -1))
-                        }
-                        snapshot = image(pixels)
-                        snapshot!!.pivotX = width / 2f
-                        snapshot!!.pivotY = height / 2f
-                        if (to < from) softenEdges(snapshot!!)
-                        cover!!.addView(snapshot, LayoutParams(-1, -1))
-                        val position = LayoutParams(width, height)
-                        position.leftMargin = preview.getLeft()
-                        position.topMargin = preview.getTop()
-                        parent.addView(cover, position)
-                        cover!!.setRequestedFrameRate(60f)
-                        ownsPreview = true
-                        preview.setRequestedFrameRate(60f)
-                        copyPending = false
-                        copied = true
-                        runtime.main.postDelayed(handoffTimeout, 2000)
-                        ModernHook.log("Photo display handoff: snapshot ready")
-                        captured.run()
+                        attachCover(pixels)
                     } catch (unavailable: RuntimeException) {
-                        // A pause or configuration change can invalidate the captured surface.
-                        copyPending = true
+                        // 画面の一時停止や構成変更により、複製中に親ビューが無効になることがある。
                         copyFailed()
+                        return@OnPixelCopyFinishedListener
                     }
+                    copyPending = false
+                    failure = null
+                    copied = true
+                    runtime.main.postDelayed(handoffTimeout, 950L)
+                    ModernHook.log("Photo display handoff: snapshot ready")
+                    captured.run()
                 },
                 runtime.main,
             )
@@ -184,6 +123,42 @@ class PhotoPreviewTransition17(
             pixels.recycle()
             copyFailed()
         }
+    }
+
+    private fun attachCover(pixels: Bitmap) {
+        pixels.prepareToDraw()
+        val zoomOut = to < from
+        val overlay = object : FrameLayout(preview.context) {
+            override fun hasOverlappingRendering(): Boolean = zoomOut
+        }
+        overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        overlay.clipChildren = true
+        overlay.clipToPadding = true
+        overlay.translationX = preview.translationX
+        overlay.translationY = preview.translationY
+        overlay.scaleX = preview.scaleX
+        overlay.scaleY = preview.scaleY
+        if (zoomOut) {
+            val background = image(pixels)
+            background.setRenderEffect(backgroundBlur)
+            overlay.addView(background, LayoutParams(-1, -1))
+        }
+        val picture = image(pixels)
+        picture.pivotX = width / 2f
+        picture.pivotY = height / 2f
+        if (zoomOut) softenEdges(picture)
+        overlay.addView(picture, LayoutParams(-1, -1))
+
+        // 親の余白を除いた実座標を使い、グリッドやフォーカス枠の下に挿入する。
+        val position = LayoutParams(width, height, Gravity.TOP or Gravity.START)
+        position.leftMargin = preview.left - parent.paddingLeft
+        position.rightMargin = parent.width - parent.paddingRight - preview.right
+        position.topMargin = preview.top - parent.paddingTop
+        val previewIndex = parent.indexOfChild(preview)
+        check(previewIndex >= 0)
+        cover = overlay
+        snapshot = picture
+        parent.addView(overlay, previewIndex + 1, position)
     }
 
     private fun samePreview(): Boolean {
@@ -194,7 +169,7 @@ class PhotoPreviewTransition17(
             preview.getHeight() == height
     }
 
-    private fun image(pixels: Bitmap?): ImageView {
+    private fun image(pixels: Bitmap): ImageView {
         val image = ImageView(preview.getContext())
         image.setScaleType(ScaleType.FIT_XY)
         image.setImageBitmap(pixels)
@@ -208,7 +183,7 @@ class PhotoPreviewTransition17(
         copyPending = false
         close()
         ModernHook.log("Photo display handoff: native fallback")
-        failure!!.run()
+        failure?.run()
     }
 
     fun sample(zoom: Float, last: Boolean) {
@@ -217,77 +192,63 @@ class PhotoPreviewTransition17(
             finish()
             return
         }
-        current = zoom
-        val oldScale = LensPreviewGeometry.snapshotScale(from, current)
-        snapshot!!.setScaleX(oldScale)
-        snapshot!!.setScaleY(oldScale)
-        if (ready && to < from) transformPreview()
+        val scale = LensPreviewGeometry.snapshotScale(from, zoom)
+        snapshot?.let {
+            it.scaleX = scale
+            it.scaleY = scale
+        }
         if (last) {
             travelFinished = true
             maybeFade()
-            if (fadeFinished) finish()
         }
     }
 
-    /*
-     * Runs on the camera callback thread; wait for successive frames containing the final request.
-     */
+    /** カメラ側の複数のコールバックが同時に到着しても、通知は一度だけ予約する。 */
     fun observe(result: TotalCaptureResult) {
         if (closed || !copied) return
-        val zoom: Float?
-        try {
-            zoom = result.getRequest().get<Float?>(PhotoPreviewTransition17.ZOOM)
-        } catch (unavailable: IllegalArgumentException) {
-            return
+        synchronized(arrival) {
+            if (closed || readyScheduled) return
+            val request = result.request
+            val observed =
+                readZoom { request.get(ZOOM) }
+                    ?: readZoom { request.get(CaptureRequest.CONTROL_ZOOM_RATIO) }
+                    ?: readZoom { result.get(CaptureResult.CONTROL_ZOOM_RATIO) }
+                    ?: Float.NaN
+            if (arrival.observe(observed)) {
+                readyScheduled = true
+                runtime.main.postDelayed(notifyReady, 40L)
+            }
         }
-        if (zoom == null || abs(zoom - to) > 0.001f) {
-            matchingFrames = 0
-            return
-        }
-        if (++matchingFrames == 2)
-            runtime.main.postDelayed(
-                Runnable {
-                    if (closed) return@Runnable
-                    ready = true
-                    if (to < from) transformPreview()
-                    maybeFade()
-                },
-                40,
-            )
     }
 
-    private fun transformPreview() {
-        val scale = LensPreviewGeometry.incomingScale(to, current)
-        preview.setPivotX(preview.getWidth() / 2f)
-        preview.setPivotY(preview.getHeight() / 2f)
-        preview.setScaleX(scaleX * scale)
-        preview.setScaleY(scaleY * scale)
-        val x = Math.round(preview.getWidth() * (1f - 1f / scale) / 2f)
-        val y = Math.round(preview.getHeight() * (1f - 1f / scale) / 2f)
-        animatedClip.set(x, y, preview.getWidth() - x, preview.getHeight() - y)
-        if (originalClip != null) animatedClip.intersect(originalClip)
-        preview.setClipBounds(animatedClip)
-    }
+    private inline fun readZoom(read: () -> Float?): Float? =
+        try {
+            read()?.takeIf { it.isFinite() }
+        } catch (unsupported: IllegalArgumentException) {
+            // 端末が未対応のキーを拒否した場合も次のキーを試す。
+            null
+        }
 
     private fun maybeFade() {
-        if (closed || !ready || fade != null || (to > from && !travelFinished)) return
-        fade = ValueAnimator.ofFloat(1f, 0f)
-        fade!!.setDuration(90)
-        fade!!.addUpdateListener(
-            AnimatorUpdateListener { animation: ValueAnimator? ->
-                cover!!.setAlpha(animation!!.getAnimatedValue() as Float)
-            }
-        )
-        fade!!.addListener(
+        if (!closed && ready && travelFinished && fade == null) startFade(110L)
+    }
+
+    private fun startFade(durationMillis: Long) {
+        val overlay = cover ?: return
+        runtime.main.removeCallbacks(handoffTimeout)
+        val animator = ValueAnimator.ofFloat(1f, 0f)
+        fade = animator
+        animator.duration = durationMillis
+        animator.interpolator = TimeInterpolator { LensMotionTiming.phase(it) }
+        animator.addUpdateListener { overlay.alpha = it.animatedValue as Float }
+        animator.addListener(
             object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (closed) return
-                    fadeFinished = true
-                    if (travelFinished) finish()
+                    finish()
                 }
             }
         )
-        fade!!.start()
+        animator.start()
     }
 
     private fun finish() {
@@ -297,7 +258,7 @@ class PhotoPreviewTransition17(
         completed.run()
     }
 
-    /* A single GPU mask blends the shrinking picture into its blurred surround. */
+    // 縮小する画像の縁と背景のぼかしを GPU 上でなじませる。
     private fun softenEdges(picture: ImageView) {
         val mask =
             RuntimeShader(
@@ -320,31 +281,26 @@ class PhotoPreviewTransition17(
     }
 
     fun close() {
-        if (closed) return
-        closed = true
+        synchronized(arrival) {
+            if (closed) return
+            closed = true
+        }
         runtime.main.removeCallbacks(copyTimeout)
+        runtime.main.removeCallbacks(notifyReady)
         runtime.main.removeCallbacks(handoffTimeout)
-        if (fade != null) fade!!.cancel()
-        if (ownsPreview) {
-            preview.setScaleX(scaleX)
-            preview.setScaleY(scaleY)
-            preview.setPivotX(pivotX)
-            preview.setPivotY(pivotY)
-            preview.setClipBounds(originalClip)
-            if (preview.getRequestedFrameRate() == 60f) preview.setRequestedFrameRate(frameRate)
+        fade?.cancel()
+        fade = null
+        cover?.let {
+            parent.removeView(it)
+            // 描画命令が画像を参照している場合があるため、ここでは画像を明示的に破棄しない。
+            it.removeAllViews()
         }
-        if (cover != null) {
-            parent.removeView(cover)
-            // Detached display lists may still reference the pixels. Let Bitmap's ownership release
-            // them.
-            cover!!.removeAllViews()
-            cover = null
-            snapshot = null
-        }
+        cover = null
+        snapshot = null
     }
 
     companion object {
-        // The same immutable blur is valid at every preview size.
+        // プレビューの大きさが変わっても同じぼかしを使える。
         private val backgroundBlur by lazy {
             RenderEffect.createBlurEffect(18f, 18f, TileMode.CLAMP)
         }

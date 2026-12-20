@@ -11,7 +11,7 @@ import java.util.function.Supplier
 import kotlin.jvm.JvmField
 import kotlin.math.log
 
-/* Reuses Expert RAW's own snapshot, blur and first-preview-frame handoff. */
+/** Expert RAW 標準のスナップショット、ぼかし、プレビュー開始通知を利用する。 */
 class ExpertRawHooks17(runtime: HostRuntime) {
     private val rt: HostRuntime
     private val original: ThreadLocal<Boolean?>? =
@@ -227,7 +227,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
             queuedLens = cameraId
             return true
         }
-        // Existing native facing / ratio / resolution animations keep their own callback.
+        // 前後カメラや画面比率、解像度の切り替えには純正のコールバックを残す。
         if (pending != null) {
             if (pending!!.engine === engine) {
                 pending!!.cameraId = cameraId
@@ -324,6 +324,11 @@ class ExpertRawHooks17(runtime: HostRuntime) {
         fun finish(snapshot: Boolean) {
             if (Looper.myLooper() != Looper.getMainLooper()) {
                 rt.main.post(Runnable { finish(snapshot) })
+                return
+            }
+            // 複製待ちに元のレンズへ戻った場合は、新しいプレビューの通知が来ない。
+            if (cameraId == oldCameraId) {
+                cancel()
                 return
             }
             if (!done.compareAndSet(false, true)) return
