@@ -31,6 +31,28 @@ class CompanionStatusTest {
     }
 
     @Test
+    fun restartedProviderIsActiveBeforeFirstCameraSession() {
+        for (process in listOf("restarted_ready", "bind_restarted_ready")) {
+            val props = active + (CompanionStatus.PROCESS to process)
+            assertEquals(CompanionState.ACTIVE, state(props, 2, false))
+            assertFalse(shouldAutoUpdate(props, 2, false))
+        }
+    }
+
+    @Test
+    fun failedRestartOnVersionOneStillTriggersUpdateToVersionTwo() {
+        val props = mapOf(
+            CompanionStatus.VERSION to "1",
+            CompanionStatus.HAL to "0",
+            CompanionStatus.STATE to "mount_failed",
+            CompanionStatus.PROCESS to "restart_unverified",
+        )
+        assertEquals(CompanionState.UPDATE_AVAILABLE, state(props, 2, false))
+        assertTrue(shouldAutoUpdate(props, 2, false))
+        assertFalse(shouldAutoUpdate(props, 2, true))
+    }
+
+    @Test
     fun versionMustBePositiveAndNumericForUpdates() {
         for (version in listOf("", "0", "-1", "1.0.0", "2147483648")) {
             val props = active + (CompanionStatus.VERSION to version)

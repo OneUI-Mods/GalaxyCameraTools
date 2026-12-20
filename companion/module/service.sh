@@ -28,6 +28,14 @@ verify_mount() {
 }
 
 supported_device || fail_hal patch_failed none
+# ソフトリブート中にプロバイダを止めると、カメラが再登録されないことがある。
+waited=0
+while [ "$(getprop sys.boot_completed)" != 1 ]; do
+    [ "$waited" -lt 60 ] || fail_hal mount_failed boot_timeout
+    sleep 1
+    waited=$((waited + 1))
+done
+
 for stock in "$sat" "$mcx"; do
     "$patcher" --verify-only "$MODDIR/system$stock" || fail_hal patch_failed none
 done
@@ -51,7 +59,7 @@ inspect_process() {
     directory="/proc/$1"
     stale=
     unknown=
-    loaded=
+    matched=
     for stock in "$sat" "$mcx"; do
         library=${stock##*/}
         ranges=$(awk -v lib="/$library" '
@@ -59,7 +67,6 @@ inspect_process() {
             substr($6, length($6) - length(lib) + 1) == lib {print $1}
         ' "$directory/maps" 2>/dev/null) || { unknown=1; continue; }
         [ -n "$ranges" ] || continue
-        if [ "$stock" = "$sat" ]; then loaded=${loaded}s; else loaded=${loaded}m; fi
         for range in $ranges; do
             entry="$directory/map_files/$range"
             link=$(readlink "$entry" 2>/dev/null) || { unknown=1; continue; }
@@ -73,7 +80,7 @@ inspect_process() {
             result=0
             cmp -s "$entry" "$MODDIR/system$stock" || result=$?
             case "$result" in
-                0) ;;
+                0) matched=1 ;;
                 1) stale=1 ;;
                 *) unknown=1 ;;
             esac
@@ -81,79 +88,150 @@ inspect_process() {
     done
 }
 
+provider_pids() {
+    local pid
+    for pid in $(pidof "$provider" 2>/dev/null); do
+        case "$pid" in ''|*[!0-9]*|0*|1|"$$") continue ;; esac
+        [ -d "/proc/$pid" ] && printf '%s ' "$pid"
+    done
+}
+
 scan_processes() {
-    local mapped pid name
+    local mapped pid
     pids=
     outdated=
     unreadable=
     verified=
-    replacements=
     mapped=$(grep -lF -e "${sat##*/}" -e "${mcx##*/}" /proc/[0-9]*/maps 2>/dev/null |
         sed 's|/maps$||; s|.*/||')
-    for pid in $(pidof "$provider" 2>/dev/null) $mapped; do
+    providers=$(provider_pids)
+    for pid in $providers $mapped; do
         case "$pid" in ''|*[!0-9]*|0*|1|"$$") continue ;; esac
         case " $pids " in *" $pid "*) continue ;; esac
         [ -d "/proc/$pid" ] || continue
         pids="$pids $pid"
-        name=$(tr -cd '[:alnum:]_.-' < "/proc/$pid/comm" 2>/dev/null)
         inspect_process "$pid"
         if [ -n "$stale" ]; then
             outdated="$outdated $pid"
-            if [ -z "$initial" ]; then
-                required="$required $name/$loaded"
-            fi
-        elif [ -n "$unknown" ]; then
-            unreadable=1
-        elif [ -n "$loaded" ]; then
-            verified=1
-            # 元から動作していた別プロセスを、後継プロセスとして数えない。
-            case " $initial " in *" $pid "*) continue ;; esac
-            replacements="$replacements $name/$loaded"
-            if [ "$loaded" = sm ]; then
-                replacements="$replacements $name/s $name/m"
-            fi
+        else
+            [ -z "$matched" ] || verified="$verified $pid"
+            [ -z "$unknown" ] || unreadable="$unreadable $pid"
         fi
     done
+}
+
+process_start() {
+    # 起動時刻（第22フィールド）は、空白や括弧を含み得るプロセス名の末尾から数えて20番目。
+    awk '{sub(/^.*\) /, ""); if ($20 ~ /^[0-9]+$/) print $20}' "/proc/$1/stat" 2>/dev/null
+}
+
+restart_process() {
+    local pid started
+    pid=$1
+    started=$(process_start "$pid")
+    if [ "$2" = stale ]; then
+        # 走査後に終了したプロセスや再利用された PID を誤って止めないよう再照合する。
+        inspect_process "$pid"
+        [ -n "$stale" ] || return 0
+    else
+        case " $(provider_pids) " in *" $pid "*) ;; *) return 0 ;; esac
+    fi
+    [ "$(process_start "$pid")" = "$started" ] || return 0
+    echo "service: restarting $2 camera HAL process $pid"
+    # シグナル送信に失敗した場合も、同じ PID のまま再起動成功とは判定しない。
+    killed_pids="$killed_pids $pid:$started"
+    if kill "$pid"; then
+        case " $providers " in *" $pid "*) provider_restarted=1 ;; esac
+    fi
 }
 
 reloaded() {
-    local item
-    [ -z "$outdated" ] || return 1
-    for item in $required; do
-        case " $replacements " in *" $item "*) ;; *) return 1 ;; esac
+    local item pid started
+    [ -z "$outdated" ] && [ -n "$providers" ] || return 1
+    for item in $killed_pids; do
+        pid=${item%%:*}
+        case " $providers " in *" $pid "*) return 1 ;; esac
+        if [ -d "/proc/$pid" ]; then
+            # 旧 PID が別用途に再利用された場合だけ、終了済みとして扱う。
+            started=$(process_start "$pid")
+            [ -n "$started" ] && [ -n "${item#*:}" ] && [ "$started" != "${item#*:}" ] || return 1
+        fi
+    done
+    # 両ライブラリは最初のカメラセッションまでロードされないことがある。
+    verify_mount "$sat" && verify_mount "$mcx" && [ "$(provider_pids)" = "$providers" ]
+}
+
+# 走査や dumpsys の実行時間も待機時間に含める。稼働時間を読めない場合も回数で制限する。
+begin_wait() {
+    local now rest
+    remaining=$1
+    deadline=
+    if [ -r /proc/uptime ] && read -r now rest < /proc/uptime; then
+        deadline=$((${now%%.*} + remaining))
+    fi
+}
+
+wait_tick() {
+    local now rest
+    [ "$remaining" -gt 0 ] || return 1
+    if [ -n "$deadline" ] && read -r now rest < /proc/uptime; then
+        [ "${now%%.*}" -lt "$deadline" ] || return 1
+    fi
+    remaining=$((remaining - 1))
+    sleep 1
+}
+
+wait_for_provider() {
+    begin_wait 15
+    while wait_tick; do
+        scan_processes
+        reloaded && return 0
+    done
+    [ -z "$outdated" ] || fail_hal mount_failed unpatched_in_proc
+    fail_hal mount_failed restart_unverified
+}
+
+camera_devices_missing() {
+    local dump
+    command -v timeout >/dev/null 2>&1 && command -v dumpsys >/dev/null 2>&1 || return 1
+    begin_wait 10
+    while :; do
+        # タイムアウトや形式の違いを「0 台」と誤認しない。
+        dump=$(timeout 5 dumpsys media.camera 2>/dev/null) || return 1
+        printf '%s\n' "$dump" | awk '
+            /DUMP TIMEOUT/ { failed = 1 }
+            sub(/^[[:space:]]*Number of camera devices:[[:space:]]*/, "") {
+                n++
+                zero = /^0[[:space:]]*$/
+            }
+            END { exit (failed || n != 1 || !zero) }
+        ' || return 1
+        wait_tick || return 0
     done
 }
 
-initial=
-required=
+killed_pids=
+provider_restarted=
 scan_processes
 if [ -n "$outdated" ]; then
-    initial=$pids
     for pid in $outdated; do
-        # PID の再利用や直前のプロセス終了を考慮して再照合する。再起動要求は各 PID に一度だけ。
-        inspect_process "$pid"
-        [ -n "$stale" ] || continue
-        echo "service: restarting stale camera HAL process $pid"
-        kill "$pid" || true
+        restart_process "$pid" stale
     done
-    # 全プロセスの走査に要した時間も待機時間に含める。
-    deadline=
-    if [ -r /proc/uptime ] && read -r now rest < /proc/uptime; then
-        deadline=$((${now%%.*} + 12))
+    wait_for_provider
+    if [ -n "$provider_restarted" ] && camera_devices_missing; then
+        # 0 台のままなら一度だけ再起動し、cameraserver への再登録を促す。
+        for pid in $providers; do
+            restart_process "$pid" unregistered
+        done
+        wait_for_provider
     fi
-    attempt=0
-    while [ "$attempt" -lt 12 ]; do
-        if [ -n "$deadline" ] && read -r now rest < /proc/uptime; then
-            [ "${now%%.*}" -lt "$deadline" ] || break
-        fi
-        attempt=$((attempt + 1))
-        sleep 1
-        scan_processes
-        reloaded && break
+    proc_state=restarted_ready
+    for pid in $providers; do
+        case " $verified " in *" $pid "*) proc_state=restarted_verified; break ;; esac
+        case " $unreadable " in *" $pid "*) proc_state=unreadable ;; esac
     done
-    [ -z "$outdated" ] || fail_hal mount_failed unpatched_in_proc
-    reloaded || fail_hal mount_failed restart_unverified
-    proc_state=restarted_verified
+elif [ -n "$unreadable" ]; then
+    proc_state=unreadable
 elif [ -n "$verified" ]; then
     proc_state=verified
 elif [ -n "$pids" ]; then
@@ -161,9 +239,7 @@ elif [ -n "$pids" ]; then
 else
     proc_state=not_running
 fi
-if [ -n "$unreadable" ]; then
-    proc_state=unreadable
-elif [ -n "$bound" ]; then
+if [ -n "$bound" ] && [ "$proc_state" != unreadable ]; then
     proc_state=bind_$proc_state
 fi
 resetprop "${prop}_proc" "$proc_state" || true
