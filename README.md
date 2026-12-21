@@ -2,15 +2,15 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-Galaxy Camera Tools は、Samsung カメラ、Camera Assistant、Expert RAW を拡張する実験的な Vector モジュールです。機能ごとにオン・オフを切り替えられ、専用アプリと Camera Assistant の設定は連動します。
+Galaxy Camera Tools は、Samsung カメラ、Samsung Capture、Camera Assistant、Expert RAW を拡張する実験的な Vector モジュールです。機能ごとにオン・オフを切り替えられ、専用アプリと Camera Assistant の設定は連動します。
 
-**v0.2.37**（versionCode 46）の署名済み release APK は、[OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases) から入手できます。
+アプリのバージョンは **v0.2.44**（versionCode 53）です。署名済み release APK は、[OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases) から入手できます。
 
 ## 対応環境
 
 64 ビット ARM（`arm64-v8a`）の Galaxy 端末、Android 15（API 35）以降、対応する root 環境、libxposed API 102 対応の Vector が必要です。アプリのターゲットは Android 17（API 37）です。
 
-- **Android 15 / One UI 7・Android 16 / One UI 8** では、対応する純正カメラで起動最適化とシャッター音設定の表示・制御を利用できます。
+- **Android 15 / One UI 7・Android 16 / One UI 8** では、対応する純正カメラで起動最適化とシャッター音設定の表示・制御を利用できます。Samsung Capture でカメラ画面を録画したり、スクリーンショットを撮ったりするときの強制音も抑えられます。
 - **Android 17 / One UI 9** では、上記に加えて写真・動画、Expert RAW、Camera Assistant、クイックパネルのライト、一般アプリの Camera2 追加レンズなどの拡張機能を利用できます。
 
 ## できること
@@ -18,11 +18,12 @@ Galaxy Camera Tools は、Samsung カメラ、Camera Assistant、Expert RAW を�
 | 機能 | 内容 |
 | --- | --- |
 | 純正カメラの起動最適化 | 起動時に不要なブロードキャスト受信登録を省略 |
-| シャッター音 | 純正カメラの設定に「シャッター音」スイッチを表示し、対応する版では強制再生も解除 |
+| シャッター音 | 純正カメラの設定に「シャッター音」スイッチを表示し、対応する版では強制再生も解除。Android 15〜17 では Samsung Capture（`com.samsung.android.app.smartcapture`）によるカメラ画面の録画・スクリーンショット時の強制音も抑制 |
 | 写真のプレビュー | 対応する通常写真ではズーム中も60fpsを要求。軽度の温度通知では更新頻度を保ち、高温時は純正のフレームレートに復帰 |
 | 写真プレビューの軽量化 | 対応する背面写真のプレビュー解像度を下げ、保存写真の解像度を維持 |
+| 使用中のレンズを表示 | プレビュー上部に、実際に使用中の物理レンズを純正 UI に馴染むデザインで表示。縦向き・横向きに対応し、横向きでは倍率などの短い表記に切り替え |
 | 純正カメラのレンズ切り替え | 写真・動画で、画面の更新に合わせてライブ映像を滑らかにズーム。スーパー手ブレ補正・水平ロックにも対応 |
-| 3倍レンズを常に使用しない | Galaxy S21 Ultra 以降の Ultra 系列限定。3倍望遠の代わりに広角の映像をクロップし、機種に応じて5倍または10倍望遠への切り替えを許可 |
+| 3倍レンズを常に使用しない | **Galaxy S26 Ultra（`m3q` / `SM-S948*`）専用**。KernelSU / APatch / Magisk 用の HAL コンパニオンモジュールが必要（アプリ内で導入・自動更新）。オンでは3倍望遠の代わりに広角の映像を切り出し、5倍望遠は引き続き使用可能。オフ時の HAL の動作は100%純正のまま |
 | 通常動画の120fps | 背面FHD・UHDの対応する録画設定を通常の動画モードに追加 |
 | 超広角のライト | 背面超広角でも純正のフラッシュ・動画ライトを使用 |
 | フラッシュ中のピント固定 | 発光前のピント位置を保持し、撮影後・キャンセル時にAFへ復帰 |
@@ -39,11 +40,20 @@ Galaxy Camera Tools は、Samsung カメラ、Camera Assistant、Expert RAW を�
 
 | 使う機能 | Vector で選ぶ対象 |
 | --- | --- |
-| 起動最適化・シャッター音・写真・動画・超広角ライト・ピント固定 | Samsung カメラ |
+| 起動最適化・シャッター音・写真・動画・使用中のレンズ表示・3倍望遠スキップ・超広角ライト・ピント固定 | Samsung カメラ |
+| カメラ画面の録画・スクリーンショット時の強制音抑制 | Samsung Capture（`com.samsung.android.app.smartcapture`） |
 | Camera Assistant 内の追加設定 | Camera Assistant |
 | RAW のレンズ切り替え | Expert RAW |
 | クイックパネルのライト | Samsung カメラと SystemUI |
 | 一般アプリの追加レンズ | 利用するカメラアプリを個別に追加 |
+
+### Galaxy S26 Ultra で3倍望遠をスキップする
+
+1. Galaxy Camera Tools の「カメラ」タブで「**3倍望遠用コンパニオンモジュール**」のカードから「コンパニオンを導入」をタップし、root 権限を許可します。KernelSU / APatch / Magisk の管理アプリから単体 ZIP を導入することもできます。
+2. コンパニオンの初回導入・更新後は、端末を**通常再起動**してください。適用済みのコンパニオンはソフトリブートにも対応します。
+3. カードに「有効」と表示されたら「**3倍レンズを常に使用しない**」をオンにし、Samsung カメラを開き直します。
+
+Galaxy Camera Tools を開くと、導入済みのコンパニオンが同梱版より古い場合に自動更新します。コンパニオン v0.2.43 がすでに有効なら、アプリを v0.2.44 に更新する際にコンパニオンの再導入や端末の再起動は不要です。
 
 ### 設定画面とテーマ
 

@@ -84,6 +84,12 @@ internal fun isQuarterTurnRotation(rotation: Float): Boolean {
     return abs(normalized - 90f) < 45f || abs(normalized - 270f) < 45f
 }
 
+/** 横向きでは文字幅の切り上げに備えて余白を残し、収まらない場合だけ縮める。 */
+internal fun computeCompactTextScaleX(availablePx: Int, measuredWidthPx: Float, marginPx: Int): Float {
+    val usable = availablePx - marginPx
+    return if (usable > 0 && measuredWidthPx > usable) usable / measuredWidthPx else 1f
+}
+
 internal data class LensIndicatorPlacement(val x: Float, val y: Float)
 
 /** 回転後の見た目の開始辺を揃え、重なりや見切れがあるときは表示しない。 */

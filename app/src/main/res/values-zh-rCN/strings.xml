@@ -53,8 +53,10 @@
   <string name="companion_title">3 倍长焦配套模块</string>
   <string name="companion_active">已启用（%1$s）</string>
   <string name="companion_version_code">版本代码 %1$d</string>
-  <string name="companion_update_available">可更新至 v%1$s</string>
+  <string name="companion_update_available">有可用更新（%1$s）</string>
   <string name="companion_pending">已安装，等待重启设备以应用更改。</string>
+  <string name="companion_boot_timeout">等待设备启动完成时超时，配套模块未生效。请重启设备或重新安装配套模块。</string>
+  <string name="companion_pending_mount">设备启动中，正在等待配套模块挂载完成。</string>
   <string name="companion_mount_failed">挂载失败。请检查 root 管理应用的挂载设置。</string>
   <string name="companion_patch_failed">补丁应用失败。相机软件可能不兼容。</string>
   <string name="companion_stock_active">原厂相机服务仍在运行，3 倍长焦仍可能启用。</string>

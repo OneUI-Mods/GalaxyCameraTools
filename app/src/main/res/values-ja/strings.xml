@@ -53,8 +53,10 @@
   <string name="companion_title">3倍望遠用コンパニオンモジュール</string>
   <string name="companion_active">有効（%1$s）</string>
   <string name="companion_version_code">バージョンコード %1$d</string>
-  <string name="companion_update_available">更新可能（v%1$s）</string>
+  <string name="companion_update_available">更新可能（%1$s）</string>
   <string name="companion_pending">再起動待ちです。端末を再起動すると変更が反映されます。</string>
+  <string name="companion_boot_timeout">端末の起動完了を待つ間にタイムアウトしたため、コンパニオンは適用されていません。端末を再起動するか、コンパニオンを再導入してください。</string>
+  <string name="companion_pending_mount">端末の起動時にコンパニオンのマウントが完了するのを待っています。</string>
   <string name="companion_mount_failed">マウントに失敗しました。ルート管理アプリのマウント設定を確認してください。</string>
   <string name="companion_patch_failed">パッチの適用に失敗しました。カメラのバージョンが非対応の可能性があります。</string>
   <string name="companion_stock_active">純正のカメラ処理が動作中です。3倍望遠はスキップされません。</string>

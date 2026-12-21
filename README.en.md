@@ -2,15 +2,15 @@
 
 [日本語](README.md) · [English](README.en.md)
 
-Galaxy Camera Tools is an experimental Vector module that extends Samsung Camera, Camera Assistant, and Expert RAW. You can switch each feature on or off independently. Settings stay in sync between the companion app and Camera Assistant.
+Galaxy Camera Tools is an experimental Vector module that extends Samsung Camera, Samsung Capture, Camera Assistant, and Expert RAW. You can switch each feature on or off independently. Settings stay in sync between the Galaxy Camera Tools app and Camera Assistant.
 
-The signed release APK for **v0.2.37** (versionCode 46) is available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
+The app version is **v0.2.44** (versionCode 53). Signed release APKs are available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
 
 ## Requirements
 
 You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later, a supported root environment, and Vector with libxposed API 102 support. The app targets Android 17 (API 37).
 
-- **Android 15 / One UI 7 and Android 16 / One UI 8** support startup optimization and access to the stock shutter sound control on compatible Samsung Camera builds.
+- **Android 15 / One UI 7 and Android 16 / One UI 8** support startup optimization and access to the stock shutter sound control on compatible Samsung Camera builds. You can also suppress forced sounds when Samsung Capture records the camera screen or takes a screenshot of it.
 - **Android 17 / One UI 9** also supports photo and video enhancements, Expert RAW, Camera Assistant, the Quick Panel torch, and additional Camera2 lenses in third-party apps.
 
 ## Features
@@ -18,11 +18,12 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 | Feature | Behavior |
 | --- | --- |
 | Samsung Camera startup optimization | Skip unnecessary broadcast receiver registrations at startup |
-| Shutter sound | Show the stock Shutter sound switch in Samsung Camera settings and remove forced playback on supported builds |
+| Shutter sound | Show the stock Shutter sound switch in Samsung Camera settings and remove forced playback on supported builds. On Android 15–17, also suppress forced sounds when Samsung Capture (`com.samsung.android.app.smartcapture`) records the camera screen or takes a screenshot of it |
 | Photo preview | Keep requesting 60 fps while zooming in supported Photo previews, including during mild heat warnings. Return to stock rates at higher temperatures |
 | Lighter photo preview | Lower the preview resolution for supported rear-camera photos while preserving saved photo resolution |
+| Show active lens | Identify the physical lens in use at the top of the preview with a label that matches the stock camera UI. The label works in portrait and switches to a shorter format in landscape |
 | Samsung Camera lens switching | Zoom smoothly in the live preview in Photo and Video modes, including Super Steady and horizon lock |
-| Never use 3x telephoto lens | Galaxy S Ultra models only, starting with the Galaxy S21 Ultra. Crop the main wide camera image at 3× and allow switching to the 5× or 10× telephoto lens at higher zoom |
+| Never use 3x telephoto lens | **Galaxy S26 Ultra (`m3q` / `SM-S948*`) only.** Requires the HAL companion module for KernelSU, APatch, or Magisk. The app supports installation and automatic updates. At 3×, the camera uses a crop from the wide lens. The 5× lens remains available. With the switch off, HAL behavior is 100% stock |
 | 120 fps in normal video | Add supported rear-camera FHD and UHD recording options to normal Video mode |
 | Ultrawide light | Use the stock flash and video light with the rear ultrawide lens |
 | Focus lock during flash | Hold the pre-flash focus position and restore autofocus after capture or cancellation |
@@ -35,15 +36,24 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 1. Install the signed release APK from OneUI Mods Manager or GitHub Releases.
 2. Enable Galaxy Camera Tools in Vector and select the targets in the table below for the features you want.
 3. Force-stop and reopen the affected apps after installation or an APK update. If you selected SystemUI, reload it after first enabling the module and after updates. You can use [Galaxy Reload](https://github.com/OneUI-Mods/galaxy-reload) for this.
-4. Enable the features you want in the companion app or Camera Assistant. All camera feature switches are off on a fresh install.
+4. Enable the features you want in Galaxy Camera Tools or Camera Assistant. All camera feature switches are off on a fresh install.
 
 | Features | Vector scope |
 | --- | --- |
-| Startup optimization, shutter sound, photo, video, ultrawide light, focus lock | Samsung Camera |
+| Startup optimization, shutter sound, photo, video, active lens display, 3× lens skipping, ultrawide light, focus lock | Samsung Camera |
+| Suppress forced sounds for screen recordings and screenshots of the camera preview | Samsung Capture (`com.samsung.android.app.smartcapture`) |
 | Additional settings in Camera Assistant | Camera Assistant |
 | RAW lens transitions | Expert RAW |
 | Quick Panel torch | Samsung Camera and SystemUI |
 | Additional lenses in third-party apps | Add each camera app you intend to use |
+
+### Skip the 3× telephoto lens on Galaxy S26 Ultra
+
+1. On the **Camera** tab in Galaxy Camera Tools, find the **3x telephoto companion module** card, tap **Install companion**, and grant root access. You can also install the standalone ZIP through KernelSU, APatch, or Magisk.
+2. Perform a **normal device restart** after the first installation and after each companion update. Once the module is active, it also supports soft reboots.
+3. When the card shows **Active**, turn on **Never use 3x telephoto lens** and reopen Samsung Camera.
+
+When you open Galaxy Camera Tools, it automatically updates the installed companion if the bundled version is newer. If companion v0.2.43 is already active, updating the app to v0.2.44 requires no companion reinstall or device restart.
 
 ### Settings and themes
 
@@ -71,7 +81,7 @@ After updating a target app, open Galaxy Camera Tools first and let it finish pr
 
 The module uses DexKit 2.3.0 to match classes, methods, and fields dynamically without a fixed list of firmware build numbers. It checks startup optimization and shutter sound controls independently. If analysis fails or cannot identify a unique match, the affected feature stays inactive. Compatibility with every OS or app update is not guaranteed.
 
-Galaxy Camera Tools groups analysis results by generation based on version and update information for the OS, module, and target app. It saves results in the companion app’s internal storage and caches them in memory at runtime to avoid repeating analysis when nothing has changed.
+Galaxy Camera Tools groups analysis results by generation based on version and update information for the OS, module, and target app. It saves results in the app’s internal storage and caches them in memory at runtime to avoid repeating analysis when nothing has changed.
 
 ## Limitations and checks before use
 

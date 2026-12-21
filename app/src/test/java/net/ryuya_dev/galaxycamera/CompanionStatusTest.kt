@@ -14,6 +14,13 @@ class CompanionStatusTest {
     )
 
     @Test
+    fun formatVersionKeepsExactlyOneLowercasePrefix() {
+        for (name in listOf("v0.2.43", "0.2.43", "vv0.2.43", "V0.2.43", "  vV0.2.43\t", " 0.2.43 ")) {
+            assertEquals(name, "v0.2.43", CompanionStatus.formatVersion(name))
+        }
+    }
+
+    @Test
     fun activeRequiresFlagAndStateAndCurrentOrNewerVersion() {
         assertEquals(active.keys, CompanionStatus.keys.toSet())
         for (bundled in 1..2) {
@@ -64,10 +71,13 @@ class CompanionStatusTest {
     }
 
     @Test
-    fun failedAndStockStatesRemainVisibleUntilAnUpdateIsAvailable() {
+    fun reportedStatesRemainVisibleUntilAnUpdateIsAvailable() {
         for ((name, expected) in mapOf(
+            "no_metamodule" to CompanionState.NO_METAMODULE,
             "mount_failed" to CompanionState.MOUNT_FAILED,
             "patch_failed" to CompanionState.PATCH_FAILED,
+            "boot_timeout" to CompanionState.BOOT_TIMEOUT,
+            "pending_mount" to CompanionState.PENDING_MOUNT,
             "stock_active" to CompanionState.STOCK_ACTIVE,
         )) {
             val props = active + (CompanionStatus.HAL to "0") + (CompanionStatus.STATE to name)
@@ -77,6 +87,26 @@ class CompanionStatusTest {
             assertTrue(shouldAutoUpdate(props, 3, false))
             assertEquals(CompanionState.PENDING_REBOOT, state(props, 3, true))
         }
+    }
+
+    @Test
+    fun bootTimeoutIsAlsoReportedAsAMountFailureDetail() {
+        val props = mapOf(
+            CompanionStatus.VERSION to "2",
+            CompanionStatus.HAL to "0",
+            CompanionStatus.STATE to "mount_failed",
+            CompanionStatus.PROCESS to "boot_timeout",
+        )
+        assertEquals(CompanionState.BOOT_TIMEOUT, state(props, 2, false))
+        assertEquals(CompanionState.MOUNT_FAILED, state(props - CompanionStatus.PROCESS, 2, false))
+        assertEquals(CompanionState.UPDATE_AVAILABLE, state(props, 3, false))
+        assertEquals(CompanionState.PENDING_REBOOT, state(props, 3, true))
+    }
+
+    @Test
+    fun pendingMountIsNotActiveEvenWithTheHalFlagSet() {
+        val props = active + (CompanionStatus.STATE to "pending_mount") + (CompanionStatus.PROCESS to "pending")
+        assertEquals(CompanionState.PENDING_MOUNT, state(props, 2, false))
     }
 
     @Test

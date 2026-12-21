@@ -303,10 +303,9 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
             }
             pill.textScaleX = 1f
             if (height != null && label.isNotEmpty()) {
-                // 焦点距離の桁数が多い場合だけ、バーの高さに合わせて文字幅を調整する。
                 val available = height - pill.paddingLeft - pill.paddingRight
                 val width = pill.paint.measureText(label)
-                if (available > 0 && width > available) pill.textScaleX = available / width
+                pill.textScaleX = computeCompactTextScaleX(available, width, marginPx = dp(2))
             }
             pill.text = label
             val area = container
@@ -316,7 +315,7 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
 
         private fun position() {
             val area = container ?: return
-            if (pill.visibility == View.GONE) return
+            if (area.width <= 0 || area.height <= 0 || pill.visibility == View.GONE) return
             val rotation = readIcons(area)
             val height = if (isQuarterTurnRotation(rotation)) area.height else null
             if (height != compactHeight) {

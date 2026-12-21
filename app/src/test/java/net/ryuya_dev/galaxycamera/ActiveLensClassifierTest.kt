@@ -7,9 +7,11 @@ import net.ryuya_dev.galaxycamera.ActiveLensClassifier.estimateWideRatio
 import net.ryuya_dev.galaxycamera.ActiveLensClassifier.resolvePhysicalId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.ceil
 
 class ActiveLensClassifierTest {
     private fun rear(ratio: Float) = classify(LENS_FACING_BACK, ratio / 2, 0.5f, 6.5f)
@@ -26,6 +28,28 @@ class ActiveLensClassifierTest {
         assertEquals("5x", LensBadge.SuperTele(5).compactLabel())
         assertEquals("10x", LensBadge.SuperTele(10).compactLabel())
         assertEquals("6.5mm", LensBadge.FocalLength(6.54f).compactLabel())
+    }
+
+    @Test
+    fun compactTextKeepsItsScaleWhenItFitsOrThereIsNoUsableSpace() {
+        assertEquals(1f, computeCompactTextScaleX(37, 20f, 2), 0f)
+        assertEquals(1f, computeCompactTextScaleX(37, 35f, 2), 0f)
+        assertEquals(1f, computeCompactTextScaleX(2, 40f, 2), 0f)
+        assertEquals(1f, computeCompactTextScaleX(0, 40f, 2), 0f)
+    }
+
+    @Test
+    fun compactTextReservesSpaceForRoundingInLandscape() {
+        val padding = 8
+        val available = 45 - padding
+        for (width in listOf(35.5f, 37f, 62.5f)) {
+            val scale = computeCompactTextScaleX(available, width, marginPx = 2)
+            assertEquals(35f / width, scale, 0.00001f)
+            val pillWidth = ceil(width * scale).toInt() + padding
+            for (extraPx in 1..2) {
+                assertNotNull(placement(90f, pillWidth + extraPx))
+            }
+        }
     }
 
     @Test

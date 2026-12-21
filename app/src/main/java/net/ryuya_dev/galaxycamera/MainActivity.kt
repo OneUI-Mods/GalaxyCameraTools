@@ -227,14 +227,19 @@ class MainActivity : AppCompatActivity() {
         val installed = CompanionStatus.installedVersion(props)
         val state = CompanionStatus.state(props, bundled, stage != null)
         val progress = CompanionSession.updates.value
-        val version = if (installed == bundled) "v" + BuildConfig.COMPANION_VERSION_NAME
-            else getString(R.string.companion_version_code, installed)
+        val bundledVersion = CompanionStatus.formatVersion(BuildConfig.COMPANION_VERSION_NAME)
         val message = when (state) {
-            CompanionState.ACTIVE -> getString(R.string.companion_active, version)
-            CompanionState.UPDATE_AVAILABLE -> getString(R.string.companion_update_available, BuildConfig.COMPANION_VERSION_NAME)
+            CompanionState.ACTIVE -> getString(
+                R.string.companion_active,
+                if (installed == bundled) bundledVersion else getString(R.string.companion_version_code, installed),
+            )
+            CompanionState.UPDATE_AVAILABLE -> getString(R.string.companion_update_available, bundledVersion)
             CompanionState.PENDING_REBOOT -> getString(R.string.companion_pending)
+            CompanionState.NO_METAMODULE -> getString(R.string.companion_metamodule_warning)
             CompanionState.MOUNT_FAILED -> getString(R.string.companion_mount_failed)
             CompanionState.PATCH_FAILED -> getString(R.string.companion_patch_failed)
+            CompanionState.BOOT_TIMEOUT -> getString(R.string.companion_boot_timeout)
+            CompanionState.PENDING_MOUNT -> getString(R.string.companion_pending_mount)
             CompanionState.STOCK_ACTIVE -> getString(R.string.companion_stock_active)
             CompanionState.NOT_INSTALLED -> getString(
                 if (installed == 0) R.string.companion_missing else R.string.companion_inactive,
@@ -242,7 +247,9 @@ class MainActivity : AppCompatActivity() {
         }
         label.text = buildString {
             append(message)
-            if (stage?.noMetamoduleWarning == true) append("\n").append(getString(R.string.companion_metamodule_warning))
+            if (state == CompanionState.PENDING_REBOOT && stage?.noMetamoduleWarning == true) {
+                append("\n").append(getString(R.string.companion_metamodule_warning))
+            }
             progress?.errorRes?.let { append("\n").append(getString(it)) }
         }
         val action = when (progress?.operation) {

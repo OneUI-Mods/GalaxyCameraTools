@@ -53,8 +53,10 @@
   <string name="companion_title">3x telephoto companion module</string>
   <string name="companion_active">Active (%1$s)</string>
   <string name="companion_version_code">version code %1$d</string>
-  <string name="companion_update_available">Update available (v%1$s)</string>
+  <string name="companion_update_available">Update available (%1$s)</string>
   <string name="companion_pending">Installed. Restart the device to apply the changes.</string>
+  <string name="companion_boot_timeout">The device took too long to finish starting up, so the companion module was not applied. Restart the device or reinstall the module.</string>
+  <string name="companion_pending_mount">Waiting for the companion module to finish mounting during startup.</string>
   <string name="companion_mount_failed">Mount failed. Check the mount settings in your root manager.</string>
   <string name="companion_patch_failed">Patch failed. The camera software may be incompatible.</string>
   <string name="companion_stock_active">The original camera software is still active. The 3x lens can still be used.</string>
