@@ -49,8 +49,13 @@
     <string name="lens_motion_title">Smooth lens switching</string>
     <string name="lens_motion_summary">In Photo and Video modes, zoom follows a logarithmic curve in sync with the display for smoother lens switching. Supports Super Steady and horizon lock.</string>
     <string name="skip_tele_3x_title">Never use 3x telephoto lens</string>
-  <string name="skip_tele_3x_summary">On Galaxy S26 Ultra, use a crop from the wide camera at 3x and keep the 5x lens available. Install the companion module below and restart the device.</string>
-  <string name="companion_title">3x telephoto companion module</string>
+  <string name="skip_tele_3x_summary">On Galaxy S26 Ultra, use a crop from the wide camera at 3x and keep the 5x lens available. Install the companion module at the top and restart the device.</string>
+  <string name="macro_mode_title">Macro mode</string>
+  <string name="macro_mode_summary">Add Macro to the rear camera. It uses only the 0.6x ultra-wide lens, with laser autofocus and up to 15x zoom. Install or update the companion module at the top of this screen, then restart your device.</string>
+  <string name="assistant_macro_mode_summary">Take close-ups with laser autofocus and up to 15x zoom using only the 0.6x ultra-wide lens. Requires the latest Galaxy Camera Tools companion module.</string>
+  <string name="macro_mode_label">Macro</string>
+  <string name="macro_mode_description">Macro mode uses only the rear 0.6x ultra-wide lens for close-ups with laser autofocus and up to 15x zoom.</string>
+  <string name="companion_title">3x skip and Macro companion module</string>
   <string name="companion_active">Active (%1$s)</string>
   <string name="companion_version_code">version code %1$d</string>
   <string name="companion_update_available">Update available (%1$s)</string>
@@ -59,7 +64,7 @@
   <string name="companion_pending_mount">Waiting for the companion module to finish mounting during startup.</string>
   <string name="companion_mount_failed">Mount failed. Check the mount settings in your root manager.</string>
   <string name="companion_patch_failed">Patch failed. The camera software may be incompatible.</string>
-  <string name="companion_stock_active">The original camera software is still active. The 3x lens can still be used.</string>
+  <string name="companion_stock_active">The original camera software is active. Lens restrictions for 3x skipping and Macro are unavailable.</string>
   <string name="companion_missing">Not installed. Root access is required.</string>
   <string name="companion_inactive">Installed but inactive. Check your root manager.</string>
   <string name="companion_metamodule_warning">No mount metamodule was detected. Install one in your root manager before restarting.</string>
@@ -70,7 +75,7 @@
   <string name="companion_installing">Installing…</string>
   <string name="companion_updating">Updating…</string>
   <string name="companion_rebooting">Restarting…</string>
-  <string name="companion_install_prompt">Skipping the 3x lens requires a companion module. Grant root access to install it with KernelSU, APatch or Magisk. Restart the device when you are ready.</string>
+  <string name="companion_install_prompt">Skipping the 3x lens and using Macro mode require a companion module. Grant root access to install it with KernelSU, APatch or Magisk. Restart the device when you are ready.</string>
   <string name="companion_confirm_reboot">Restart this device now?</string>
   <string name="companion_save_work">Save your work first. Restarting will close all apps.</string>
   <string name="companion_root_denied">Root access was not granted. Check your root manager.</string>

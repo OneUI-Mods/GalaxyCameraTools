@@ -60,6 +60,20 @@ class CompanionStatusTest {
     }
 
     @Test
+    fun versionsThreeThroughFiveUpdateOnceToVersionSix() {
+        for (version in listOf("3", "4", "5")) {
+            val previous = active + (CompanionStatus.VERSION to version)
+            assertEquals(CompanionState.UPDATE_AVAILABLE, state(previous, 6, false))
+            assertTrue(shouldAutoUpdate(previous, 6, false))
+            assertFalse(shouldAutoUpdate(previous, 6, true))
+            assertEquals(CompanionState.PENDING_REBOOT, state(previous, 6, true))
+        }
+        val current = active + (CompanionStatus.VERSION to "6")
+        assertEquals(CompanionState.ACTIVE, state(current, 6, false))
+        assertFalse(shouldAutoUpdate(current, 6, false))
+    }
+
+    @Test
     fun versionMustBePositiveAndNumericForUpdates() {
         for (version in listOf("", "0", "-1", "1.0.0", "2147483648")) {
             val props = active + (CompanionStatus.VERSION to version)

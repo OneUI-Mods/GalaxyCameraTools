@@ -163,10 +163,16 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
         private val areaId = resourceId("quick_setting_indicator_list_area")
         private val topId = resourceId("top_area")
         private val listId = resourceId("quick_setting_indicator_list")
+        private val entryButtonId = resourceId("quick_setting_entry_button")
         private val start = dp(16)
         private val gap = dp(8)
         private var badge: LensBadge? = null
         private var compactHeight: Int? = null
+        private var labelUpdatePending = false
+        private val deferredLabelUpdate = Runnable {
+            labelUpdatePending = false
+            updateLabel(badge)
+        }
         private var iconEdges = IntArray(0)
         private var edgeCount = 0
         private var container: ViewGroup? = null
@@ -230,6 +236,8 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
         }
 
         private fun unbind() {
+            cancelPendingLabelUpdate()
+            compactHeight = null
             pill.visibility = View.GONE
             icons?.removeOnLayoutChangeListener(layoutListener)
             icons = null
@@ -243,7 +251,8 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
             val area = host.findViewById<View>(areaId) as? ViewGroup
                 ?: host.findViewById<View>(topId) as? ViewGroup
                 ?: return unbind()
-            if (container !== area || pill.parent !== area) {
+            val containerChanged = container !== area || pill.parent !== area
+            if (containerChanged) {
                 unbind()
                 rt.guard.arm()
                 container = area
@@ -271,6 +280,8 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
                 icons = list
                 list?.addOnLayoutChangeListener(layoutListener)
             }
+            // レンズが変わらなくても、付け替え先の向きに合わせて表記を選び直す。
+            if (containerChanged && badge != null) show(badge)
         }
 
         // 並び方向の占有幅または高さを相殺し、純正アイコンを押し出さない。
@@ -287,10 +298,22 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
 
         fun show(badge: LensBadge?) {
             this.badge = badge
+            val area = container
+            if (area != null && area.width > 0 && area.height > 0) {
+                val rotation = readIcons(area)
+                compactHeight = if (isQuarterTurnRotation(rotation)) area.height else null
+            }
             updateLabel(badge)
         }
 
+        private fun cancelPendingLabelUpdate() {
+            if (!labelUpdatePending) return
+            pill.removeCallbacks(deferredLabelUpdate)
+            labelUpdatePending = false
+        }
+
         private fun updateLabel(badge: LensBadge?) {
+            cancelPendingLabelUpdate()
             val height = compactHeight
             val label = if (height != null && badge != null) badge.compactLabel() else when (badge) {
                 LensBadge.Front -> strings.getString(R.string.lens_badge_front)
@@ -320,8 +343,23 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
             val height = if (isQuarterTurnRotation(rotation)) area.height else null
             if (height != compactHeight) {
                 compactHeight = height
-                // レンズの変更通知がない回転時にも表記を切り替え、再計測後に配置する。
-                updateLabel(badge)
+                // レイアウト通知中の文字変更は再計測の要求が消えるため、完了後に最新の表記を適用する。
+                if (pill.isInLayout || area.isInLayout) {
+                    pill.visibility = View.INVISIBLE
+                    if (!labelUpdatePending) {
+                        labelUpdatePending = true
+                        pill.post(deferredLabelUpdate)
+                    }
+                } else {
+                    updateLabel(badge)
+                }
+                return
+            }
+            if (labelUpdatePending) return
+            val layout = pill.layout
+            if (layout == null && pill.text.isNotEmpty()) {
+                pill.visibility = View.INVISIBLE
+                if (!pill.isLayoutRequested && !pill.isInLayout && !area.isInLayout) pill.requestLayout()
                 return
             }
             if (pill.pivotX != pill.width / 2f) pill.pivotX = pill.width / 2f
@@ -331,7 +369,6 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
                 area.width, area.height, pill.width, pill.height, start, rotation,
                 area.layoutDirection == View.LAYOUT_DIRECTION_RTL, iconEdges, edgeCount, gap,
             )
-            val layout = pill.layout
             val visible = placement != null && layout?.lineCount == 1 && layout.getLineEnd(0) == pill.text.length
             if (placement != null) {
                 if (pill.x != placement.x) pill.x = placement.x
@@ -341,19 +378,34 @@ internal class ActiveLensIndicator17(private val rt: HostRuntime, private val ca
             if (pill.visibility != visibility) pill.visibility = visibility
         }
 
-        /** 全幅のリストでは表示中の子だけを数え、最初のアイコンの向きに合わせる。 */
+        /** 表示中のアイコンだけを数え、一覧が空なら補助ボタンや親の回転を参照する。 */
         private fun readIcons(area: ViewGroup): Float {
             edgeCount = 0
-            val list = icons ?: return 0f
-            if (!list.isShown || list.alpha <= 0.01f) return 0f
-            val count = if (list is ViewGroup) list.childCount else 1
-            if (iconEdges.size < count * 2) iconEdges = IntArray(count * 2)
+            var iconRotation: Float? = null
+            val list = icons
+            if (list != null && list.isShown && list.alpha > 0.01f) {
+                val count = if (list is ViewGroup) list.childCount else 1
+                if (iconEdges.size < count * 2) iconEdges = IntArray(count * 2)
+                for (index in 0 until count) {
+                    val child = if (list is ViewGroup) list.getChildAt(index) ?: continue else list
+                    if (!child.isShown || child.width <= 0 || child.height <= 0 || child.alpha <= 0.01f) continue
+                    if (iconRotation == null) iconRotation = child.rotation
+                    boundsInAncestorX(child, area)
+                }
+            }
+            val buttonRotation = if (iconRotation == null) {
+                host.findViewById<View>(entryButtonId)?.takeIf { it.isShown }?.rotation
+            } else null
+            val parentRotation = if (iconRotation == null && buttonRotation == null) ancestorRotation(area) else 0f
+            return resolveIndicatorRotation(iconRotation, buttonRotation, parentRotation)
+        }
+
+        private fun ancestorRotation(area: View): Float {
+            var current: View? = area
             var rotation = 0f
-            for (index in 0 until count) {
-                val child = if (list is ViewGroup) list.getChildAt(index) ?: continue else list
-                if (!child.isShown || child.width <= 0 || child.height <= 0 || child.alpha <= 0.01f) continue
-                if (edgeCount == 0) rotation = child.rotation
-                boundsInAncestorX(child, area)
+            while (current != null) {
+                rotation += current.rotation
+                current = current.parent as? View
             }
             return rotation
         }

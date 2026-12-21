@@ -37,7 +37,8 @@ void stockCode(Bytes &data, bool sat, size_t at) {
     return;
   }
   words(data, at - 16, {0xf9004a6a, 0x72a807e9, 0xbd009e64, 0xb9009a69,
-                         0x2949ba6d, 0x2a0e01af, 0x3400008f});
+                         0x2949ba6d, 0x2a0e01af, 0x340000ef,
+                         0x12800c48, 0xb9015e7f, 0xb901ae7f, 0xb901fe7f, 0xb900f668});
   words(data, at + 72, {0xb9402669, 0x3942826a, 0x3942866b, 0x39428a6c, 0x39428e6d});
   words(data, at + 0x228, {0x9106066c, 0x52802064, 0x79000184, 0x9107466d, 0x790001a4,
                             0x52800025, 0xb9003265, 0x39028a7f, 0x529f3346, 0x72a88f26,
@@ -75,20 +76,54 @@ Bytes emptyElf() {
   return data;
 }
 
-// 別途アセンブルした参照命令に全ビットを照合し、分岐・即値・実効アドレスも独立に解釈する。
+// 参照命令に全ビットを照合し、分岐・即値・実効アドレスも独立に解釈する。
 const Code satReference{
+    0xf9405bf8, 0xa9bf7be9, 0x97fffff6, 0xf9406800, 0xa8c17be9, 0x36c80060,
+    0xb9041fff, 0xd65f03c0, 0x36c000c0, 0x52800021, 0xb900a301, 0xb903f7e1,
+    0xb90407e1, 0xb90417e1, 0xd65f03c0};
+const Code mcxReference{
+    0xf81f0ffe, 0x97fffff7, 0xf9406800, 0xf84107fe, 0xf268041f, 0x540004a0,
+    0xb9402661, 0x7100103f, 0x5400044b, 0x36c801a0, 0x39428261, 0x340003e1,
+    0x3902867f, 0x7901467f, 0x52a88f41, 0xb9009661, 0xb9009a61, 0xb9009e61,
+    0x52a85901, 0xb9007661, 0x5280002d, 0xd65f03c0, 0x39428a61, 0x34000261,
+    0x39428e61, 0x34000221, 0x52802061, 0x91060662, 0x79000041, 0x91074662,
+    0x79000041, 0x52800021, 0xb9003261, 0x39028a7f, 0x52a88f41, 0xb9009a61,
+    0x52a82e01, 0xb9007e61, 0x52a80001, 0xb9008a61, 0x52a82401, 0xb901da61,
+    0x2949ba6d, 0xd65f03c0};
+
+// 旧版の命令列は移行処理とは独立に固定する。v4 以降の SAT は現行と同じ。
+const Code v3Sat{
     0xf9405bf8, 0xa9bf7be9, 0x97fffff6, 0xf9406800, 0xa8c17be9, 0x36c000c0,
     0x52800021, 0xb900a301, 0xb903f7e1, 0xb90407e1, 0xb90417e1, 0xd65f03c0};
-const Code mcxReference{
+const Code v3Mcx{
     0xf81f0ffe, 0x97fffff7, 0xf9406800, 0xf84107fe, 0x36c00340, 0xb9402661,
     0x7100103f, 0x540002eb, 0x39428a61, 0x340002a1, 0x39428e61, 0x34000261,
     0x52802061, 0x91060662, 0x79000041, 0x91074662, 0x79000041, 0x52800021,
     0xb9003261, 0x39028a7f, 0x529f3341, 0x72a88f21, 0xb9009a61, 0x529fffe1,
     0x72a82de1, 0xb9007e61, 0x52a80001, 0xb9008a61, 0x52a82401, 0xb901da61,
     0x2949ba6d, 0xd65f03c0};
+const Code v4Mcx{
+    0xf81f0ffe, 0x97fffff7, 0xf9406800, 0xf84107fe, 0xf268041f, 0x540004e0,
+    0xb9402661, 0x7100103f, 0x5400048b, 0x39428a61, 0x34000441, 0x36c801c0,
+    0x39428261, 0x340003e1, 0x3902867f, 0x39028e7f, 0x52a88f41, 0xb9009661,
+    0xb9009e61, 0x52a81001, 0xb9007661, 0x52a85901, 0xb9008661, 0x5280002d,
+    0xd65f03c0, 0x39428e61, 0x34000241, 0x52802061, 0x91060662, 0x79000041,
+    0x91074662, 0x79000041, 0x52800021, 0xb9003261, 0x39028a7f, 0x52a88f41,
+    0xb9009a61, 0x529fffe1, 0x72a82de1, 0xb9007e61, 0x52a80001, 0xb9008a61,
+    0x52a82401, 0xb901da61, 0x2949ba6d, 0xd65f03c0};
+const Code v5Mcx{
+    0xf81f0ffe, 0x97fffff7, 0xf9406800, 0xf84107fe, 0xf268041f, 0x54000500,
+    0xb9402661, 0x7100103f, 0x540004ab, 0x39428a61, 0x34000461, 0x36c80200,
+    0x39428261, 0x34000401, 0x3902867f, 0x39028e7f, 0x52a88f41, 0xb9009661,
+    0xb9009e61, 0x52a823e1, 0xb9009a61, 0x52a82801, 0xb9007661, 0x52a85901,
+    0xb9008661, 0x5280002d, 0xd65f03c0, 0x39428e61, 0x34000221, 0x52802061,
+    0x91060662, 0x79000041, 0x91074662, 0x79000041, 0x52800021, 0xb9003261,
+    0x39028a7f, 0x52a88f41, 0xb9009a61, 0x52a82e01, 0xb9007e61, 0x52a80001,
+    0xb9008a61, 0x52a82401, 0xb901da61, 0x2949ba6d, 0xd65f03c0};
 
 using Stores = std::map<unsigned, Word>;
-Stores decode(const Bytes &data, bool sat, Address policy, int cameras, bool tele1, bool tele2) {
+Stores decode(const Bytes &data, bool sat, Address policy, int cameras, bool tele1, bool tele2,
+              bool uw = true) {
   const auto &ref = sat ? satReference : mcxReference;
   const auto jump = word(data, hook);
   assert(jump >> 26 == 37 && hook + (jump & 0x3ffffff) * 4 == cave);
@@ -96,7 +131,7 @@ Stores decode(const Bytes &data, bool sat, Address policy, int cameras, bool tel
   Stores writes;
   Word w1 = 0, address = 0;
   int stack = 0;
-  bool restored = false, less = false;
+  bool restored = false, less = false, zero = false, forceFallbackOff = false;
   for (size_t i = 0; i < ref.size(); ++i) {
     Word op = word(data, cave + i * 4);
     const auto base = (op >> 5) & 31, offset = (op >> 10) & 4095;
@@ -112,16 +147,23 @@ Stores decode(const Bytes &data, bool sat, Address policy, int cameras, bool tel
     } else if (op == 0xf9406800) {
       assert(base == 0 && offset * 8 == 0xd0);
     } else if (op >> 24 == 0x36) {
-      assert(stack == 0 && ((op >> 19) & 31) == 24 && !(op & 31));
-      if (!(policy & (1ull << 24))) i += ((op >> 5) & 0x3fff) - 1;
+      const auto bit = (op >> 19) & 31;
+      assert(stack == 0 && (bit == 24 || bit == 25) && !(op & 31));
+      if (!(policy & (1ull << bit))) i += ((op >> 5) & 0x3fff) - 1;
+    } else if (op == 0xf268041f) {
+      zero = (policy & 0x03000000) == 0;
     } else if (op == 0xb9402661) {
       w1 = cameras;
     } else if (op == 0x7100103f) {
       less = int32_t(w1) < int(offset);
     } else if (op >> 24 == 0x54 || op >> 24 == 0x34) {
-      if ((op >> 24 == 0x54) ? less : !w1) i += ((op >> 5) & 0x7ffff) - 1;
+      if ((op >> 24 == 0x54) ? ((op & 15) == 0 ? zero : less) : !w1) i += ((op >> 5) & 0x7ffff) - 1;
     } else if (op >> 22 == 0xe5) {
-      w1 = offset == 0xa2 ? tele1 : tele2;
+      assert(offset == 0xa0 || offset == 0xa2 || offset == 0xa3);
+      w1 = offset == 0xa0 ? uw : offset == 0xa2 ? tele1 : tele2;
+    } else if (op == 0x5280002d) {
+      assert(!sat && (op & 31) == (word(data, hook + 4) >> 5 & 31));
+      forceFallbackOff = true;
     } else if (op >> 24 == 0x52 || op >> 24 == 0x72) {
       const auto value = ((op >> 5) & 65535) << ((op >> 21 & 1) * 16);
       w1 = op >> 24 == 0x52 ? value : (w1 & 0xffff) | value;
@@ -129,24 +171,42 @@ Stores decode(const Bytes &data, bool sat, Address policy, int cameras, bool tel
       address = offset;
     } else if (op == 0x79000041) {
       writes[address] = w1 & 65535;
+    } else if (op >> 24 == 0x79 && (op & 31) == 31) {
+      assert(base == 19 && stack == 0);
+      const auto byteOffset = offset * 2;
+      writes[byteOffset] = 0;
+      writes[byteOffset + 1] = 0;
     } else if (op >> 24 == 0xb9) {
       assert(stack == 0);
-      writes[offset * 4] = w1;
-    } else if (op == 0x39028a7f) {
+      writes[offset * 4] = (op & 31) == 31 ? 0 : w1;
+    } else if (op >> 24 == 0x39 && (op & 31) == 31) {
       writes[offset] = 0;
     } else {
-      assert(op == 0xd65f03c0 && restored && !stack && i + 1 == ref.size());
+      assert(op == 0xd65f03c0 && !stack);
+      if (i + 1 == ref.size()) {
+        assert(restored && !forceFallbackOff);
+      } else if (sat) {
+        assert(i == 7 && restored);
+      } else {
+        // 元の LDP を通らず、復帰後の純正命令で 4 種類のフォールバックを無効化する。
+        assert(i == 21 && !restored && forceFallbackOff);
+        for (size_t at = hook + 16; at <= hook + 28; at += 4) {
+          const auto store = word(data, at);
+          assert((store >> 22) == 0x2e4 && ((store >> 5) & 31) == 19);
+          writes[((store >> 10) & 4095) * 4] = (store & 31) == 31 ? 0 : Word(-99);
+        }
+      }
       return writes;
     }
   }
   throw std::runtime_error("復帰命令に到達しません");
 }
 
-void rejects(Bytes data, bool verifyOnly = false) {
+std::string rejects(Bytes data, bool verifyOnly = false, bool identify = false) {
   try {
-    process(data, verifyOnly);
-  } catch (const std::runtime_error &) {
-    return;
+    process(data, verifyOnly, identify);
+  } catch (const std::runtime_error &error) {
+    return error.what();
   }
   throw std::runtime_error("不正な入力を受理しました");
 }
@@ -161,7 +221,8 @@ void testM3qMcx() {
                        0xb9007e68, 0xb9008a6a, 0xb901da70, 0x39028a7f, 0x39016271,
                        0x7901e261, 0x14000009});
   words(stock, hook - 0x100, {0x72a807eb, 0xf9004a65, 0xb9009a6b, 0x1e3c0fbe, 0xbd009e7e});
-  words(stock, hook, {0x2949ba6d, 0x2a0e01af, 0x340000ef});
+  words(stock, hook, {0x2949ba6d, 0x2a0e01af, 0x340000ef,
+                         0x12800c48, 0xb9015e7f, 0xb901ae7f, 0xb901fe7f, 0xb900f668});
   put(stock, hook + 0x48, 0x39428270u);
   put(stock, hook + 0x5c, 0x39428671u);
   put(stock, hook + 0x6c, 0x39428a61u);
@@ -244,28 +305,82 @@ void test(bool sat, const std::string &dir) {
   assert(result.size() == stock.size());
   assert(cli("--is-patched", out) == 0 && cli("--verify-only", out) == 0);
   assert(cli(out, out) == 0 && readFile(out.c_str()) == result);
-  const size_t length = (sat ? 52 : 132);
+  static_assert(mcxWords == 44 && (mcxWords + 1) * sizeof(Word) == 180 && satWords == 15);
+  assert(mcxReference.size() == mcxWords && satReference.size() == satWords);
+  const size_t length = sat ? 64 : 180;
+  assert(cave + length <= 0x2000);
+  assert(word(result, cave + length - 4) == ~word(stock, hook));
   const auto segment = Elf(result).segments[1];
   assert(segment.filesz == 0xf40 + length && segment.memsz == segment.filesz);
+  // 旧版をマウントしたままでも更新できる。起動時の新版検証では旧版を拒否する。
+  auto testMigration = [&](const Code &previous) {
+    auto mounted = stock;
+    put(mounted, hook, word(result, hook));
+    std::memcpy(mounted.data() + cave, previous.data(), previous.size() * 4);
+    put(mounted, cave + previous.size() * 4, ~word(stock, hook));
+    const auto oldLength = (previous.size() + 1) * sizeof(Word);
+    const Address oldSize = 0xf40 + oldLength;
+    put(mounted, execHeader + 32, oldSize);
+    put(mounted, execHeader + 40, oldSize);
+    save(mounted);
+    assert(cli("--is-patched", path) == 0 && cli("--verify-only", path) == 1);
+    assert(rejects(mounted, true) == "旧版のパッチです");
+    assert(std::filesystem::remove(out));
+    assert(cli(path, out) == 0 && readFile(path.c_str()) == mounted);
+    assert(readFile(out.c_str()) == result && cli("--verify-only", out) == 0);
+    for (size_t i = 0; i <= previous.size(); ++i) {
+      auto broken = mounted;
+      broken[cave + i * 4] ^= 1;
+      rejects(broken, true, true);
+      rejects(broken);
+    }
+    // 新版の方が長い場合だけ、拡張先の 1 バイトが使用中なら移行を拒否する。
+    if (oldLength < length) {
+      mounted[cave + oldLength] = 1;
+      rejects(mounted);
+    }
+  };
+  assert(v3Mcx.size() == 32 && v4Mcx.size() == 46 && v5Mcx.size() == 47);
+  testMigration(sat ? v3Sat : v3Mcx);
+  if (!sat) {
+    testMigration(v4Mcx);
+    testMigration(v5Mcx);
+  }
   auto reverted = result;
   for (auto [start, count] : std::array<std::pair<size_t, size_t>, 3>{
            {{hook, 4}, {cave, length}, {execHeader + 32, 16}}})
     std::copy_n(stock.begin() + start, count, reverted.begin() + start);
   assert(reverted == stock);
-  assert(decode(result, sat, ~Address{0x1000000}, 4, true, true).empty());
+  assert(decode(result, sat, 0, 4, true, true).empty());
+  assert(decode(result, sat, ~Address{0x03000000}, 4, true, true).empty());
   const Stores expected = sat ? Stores{{0xa0, 1}, {0x3f4, 1}, {0x404, 1}, {0x414, 1}}
                               : Stores{{0x181, 0x103}, {0x1d1, 0x103}, {0x30, 1}, {0xa2, 0},
-                                       {0x98, 0x4479f99a}, {0x7c, 0x416fffff},
+                                       {0x98, 0x447a0000}, {0x7c, 0x41700000},
                                        {0x88, 0x40000000}, {0x1d8, 0x41200000}};
   assert(decode(result, sat, 0x1000000, 4, true, true) == expected);
+  const Stores macro = sat ? Stores{{0x41c, 0}}
+                           : Stores{{0xa1, 0}, {0xa2, 0}, {0xa3, 0},
+                                    {0x94, 0x447a0000}, {0x98, 0x447a0000}, {0x9c, 0x447a0000},
+                                    {0x74, 0x42c80000}, {0x15c, 0}, {0x1ac, 0}, {0x1fc, 0}, {0xf4, Word(-99)}};
+  for (Address policy : {0x02000000u, 0x03000000u, 0xffffffffu}) {
+    const auto writes = decode(result, sat, policy, 4, true, true);
+    assert(writes == macro);
+    if (!sat) {
+      assert(decode(result, false, policy, 4, false, true) == macro);
+      assert(decode(result, false, policy, 4, true, false) == macro);
+      assert(decode(result, false, policy, 4, false, false) == macro);
+      assert(decode(result, false, policy, 4, true, true, false).empty());
+      assert(decode(result, false, policy, 3, true, true).empty());
+    }
+  }
   if (sat) {
     const auto restored = rt(word(stock, hook));
     const auto branchBase = rn(word(stock, hook - 24));
-    const auto storeBase = rn(word(result, cave + 7 * 4));
+    const auto storeBase = rn(word(result, cave + 10 * 4));
     assert(restored == 24 && storeBase == restored);
     assert(branchBase == 27 && storeBase != branchBase);
     auto wrongBase = result;
-    put(wrongBase, cave + 7 * 4, 0xb900a361u);
+    put(wrongBase, cave + 10 * 4, 0xb900a361u);
     rejects(wrongBase, true);
     rejects(wrongBase);
   } else {
@@ -345,8 +460,16 @@ void test(bool sat, const std::string &dir) {
     put(bad, hook - 0x40, 0xd65f03c0u);
     rejects(bad);
     bad = stock;
-    put(bad, hook + 4, 0xf9405bf9u);
+    words(bad, hook + 4, {0xb9041fec, 0xf9405bf9});
     rejects(bad);
+    for (Word op : {0xb9041becu, 0xb9041e6cu, 0xb9441fecu}) {
+      bad = stock;
+      put(bad, hook - 4, op);
+      rejects(bad);
+      bad = result;
+      put(bad, hook - 4, op);
+      rejects(bad, true);
+    }
     // 50MP 分岐のベースが x16 なら既知の命令パターンに一致しない。
     bad = stock;
     put(bad, hook - 24, 0xb900a216u);
@@ -358,8 +481,28 @@ void test(bool sat, const std::string &dir) {
     process(bad, false);
     process(bad, true);
     // 50MP 分岐が x25、合流点が x21 の場合も、書き込み先は復元した x21。
-    assert(word(bad, cave) == 0xf94063f5 && word(bad, cave + 28) == 0xb900a2a1);
+    assert(word(bad, cave) == 0xf94063f5 && word(bad, cave + 40) == 0xb900a2a1);
   } else {
+    // 退避値を含む 45 ワードでページ末尾に一致し、残り 44 ワードなら拒否する。
+    bad = stock;
+    put(bad, execHeader + 32, Address{0xf4c});
+    put(bad, execHeader + 40, Address{0xf4c});
+    process(bad, false);
+    process(bad, true);
+    assert(Elf(bad).segments[1].filesz == 0x1000 && word(bad, 0x1ffc) == ~word(stock, hook));
+    bad = stock;
+    put(bad, execHeader + 32, Address{0xf50});
+    put(bad, execHeader + 40, Address{0xf50});
+    rejects(bad);
+    // LDP の先頭を w16 に移すと、マクロの MOV も同じレジスタに追従する。
+    bad = stock;
+    words(bad, hook, {0x2949ba70, 0x2a0e020f});
+    process(bad, false);
+    process(bad, true);
+    assert(word(bad, cave + 20 * 4) == 0x52800030);
+    bad = stock;
+    words(bad, hook, {0x2949ba7e, 0x2a0e03cf});
+    rejects(bad);
     // ベースを x19 から x23 に移した構成でも、元の LDP と全アクセス先を更新する。
     bad = stock;
     for (size_t pos = hook - 16; pos < hook + 0x280; pos += 4) {
@@ -369,7 +512,7 @@ void test(bool sat, const std::string &dir) {
     process(bad, false);
     process(bad, true);
     auto adjusted = mcxReference;
-    for (int i : {5, 8, 10, 13, 15, 18, 19, 22, 25, 27, 29, 30})
+    for (int i : {6, 10, 12, 13, 15, 16, 17, 19, 22, 24, 27, 29, 32, 33, 35, 37, 39, 41, 42})
       adjusted[i] += 4u << 5;
     assert(!std::memcmp(bad.data() + cave, adjusted.data(), adjusted.size() * 4));
     for (size_t i = 0; i < 17; ++i) {
@@ -377,7 +520,7 @@ void test(bool sat, const std::string &dir) {
       put(bad, hook + 0x228 + i * 4, 0xd503201fu);
       rejects(bad);
     }
-    for (int offset : {-16, -12, -8, -4, 4, 8, 72, 76, 80, 84, 88}) {
+    for (int offset : {-16, -12, -8, -4, 4, 8, 12, 16, 20, 24, 28, 72, 76, 80, 84, 88}) {
       bad = stock;
       put(bad, hook + offset, 0xd503201fu);
       rejects(bad);

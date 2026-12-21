@@ -13,6 +13,39 @@ import org.junit.Test
  */
 class CameraDexResolversTest {
     @Test
+    fun macroFallbackIsRestrictedToReviewedVersionsAndNeverMixesPartialBindings() {
+        assertEquals("camera-macro-mode-v3", DexKitConfig.MACRO_MODE_RULE)
+        assertTrue(DexKitConfig.MACRO_MODE_RULE in DexKitConfig.FEATURE_PREFIXES)
+        val known = checkNotNull(CameraDexResolvers.macroBindings(null, reviewed = true))
+        assertEquals("l9.j0", known["commandIdClass"])
+        assertEquals("sd.l", known["photoZoomControllerClass"])
+        assertEquals("m", known["setZoomPropertyMethod"])
+        assertEquals("cd.a", known["shootingModeZoomControllerClass"])
+        assertEquals("j", known["applyZoomPropertyMethod"])
+        assertEquals("a", known["zoomListAddMethod"])
+        assertEquals("gd.i", known["photoFeatureClass"])
+        assertEquals("Z", known["setShootingModeMethod"])
+        assertEquals("l9.f0", known["cameraSettingsKeyClass"])
+        assertEquals("a0", known["setCameraSettingValueMethod"])
+        assertNull(CameraDexResolvers.macroBindings(null, reviewed = false))
+        val changed = known + mapOf(
+            "commandIdClass" to "example.Command",
+            "shootingModeZoomControllerClass" to "example.ZoomController",
+            "applyZoomPropertyMethod" to "applyZoom",
+            "zoomListAddMethod" to "addZoom",
+            "cameraSettingsKeyClass" to "example.SettingsKey",
+            "setCameraSettingValueMethod" to "setValue",
+        )
+        assertEquals(changed, CameraDexResolvers.macroBindings(changed, reviewed = false))
+        assertEquals(changed, CameraDexResolvers.macroBindings(changed, reviewed = true))
+        for (key in known.keys) {
+            val partial = changed - key
+            assertNull(CameraDexResolvers.macroBindings(partial, reviewed = false))
+            assertEquals(known, CameraDexResolvers.macroBindings(partial, reviewed = true))
+        }
+    }
+
+    @Test
     fun mainThreadMissSchedulesBackgroundScanWithoutBlockingAndCachesResult() {
         val queued = CopyOnWriteArrayList<Runnable>()
         val manualWorker = Executor { queued += it }

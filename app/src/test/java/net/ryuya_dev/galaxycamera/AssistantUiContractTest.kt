@@ -8,7 +8,7 @@ import org.junit.Test
 class AssistantUiContractTest {
     private val expectedKeys = listOf(
         listOf(ConfigProvider.FPS, ConfigProvider.LIGHT_PREVIEW, ConfigProvider.LENS_INDICATOR),
-        listOf(ConfigProvider.LENS_MOTION, ConfigProvider.SKIP_TELE_3X, ConfigProvider.ANIMATION),
+        listOf(ConfigProvider.LENS_MOTION, ConfigProvider.SKIP_TELE_3X, ConfigProvider.MACRO_MODE, ConfigProvider.ANIMATION),
         listOf(
             ConfigProvider.VIDEO, ConfigProvider.LIGHT, ConfigProvider.FOCUS,
             ConfigProvider.PANEL_LIGHT, ConfigProvider.CAMERA2,
@@ -48,18 +48,20 @@ class AssistantUiContractTest {
     }
 
     @Test
-    fun onlyDualTelephotoDevicesShowThe3xSwitch() {
+    fun onlyDualTelephotoDevicesShowTheCompanionSwitches() {
         val supported = AssistantUi17.visibleGroups(true)
         assertEquals(expectedKeys, supported.map { group -> group.switches.map { it.key } })
         val unsupported = AssistantUi17.visibleGroups(false)
         assertEquals(
             supported.map { group ->
-                group.copy(switches = group.switches.filterNot { it.key == ConfigProvider.SKIP_TELE_3X })
+                group.copy(switches = group.switches.filterNot {
+                    it.key in setOf(ConfigProvider.SKIP_TELE_3X, ConfigProvider.MACRO_MODE)
+                })
             },
             unsupported,
         )
         assertEquals(
-            expectedKeys.flatten() - ConfigProvider.SKIP_TELE_3X,
+            expectedKeys.flatten() - ConfigProvider.SKIP_TELE_3X - ConfigProvider.MACRO_MODE,
             AssistantUi17.visibleSwitches(false).map { it.key },
         )
     }
@@ -68,6 +70,7 @@ class AssistantUiContractTest {
     fun switchesMatchAllDistinctWritableProviderKeysInOrder() {
         val switches = AssistantUi17.visibleSwitches(true)
         val keys = switches.map { it.key }
+        assertEquals("macro_mode", ConfigProvider.MACRO_MODE)
         assertEquals("active_lens_indicator", ConfigProvider.LENS_INDICATOR)
         assertEquals(expectedKeys.flatten(), keys)
         assertEquals(keys.size, keys.distinct().size)
@@ -78,7 +81,8 @@ class AssistantUiContractTest {
         assertEquals(
             listOf(
                 R.string.photo_title, R.string.light_preview_title, R.string.lens_indicator_title,
-                R.string.lens_motion_title, R.string.skip_tele_3x_title, R.string.raw_title,
+                R.string.lens_motion_title, R.string.skip_tele_3x_title, R.string.macro_mode_title,
+                R.string.raw_title,
                 R.string.video_title, R.string.light_title, R.string.focus_title,
                 R.string.panel_light_title, R.string.camera2_title,
             ),
@@ -88,7 +92,8 @@ class AssistantUiContractTest {
             listOf(
                 R.string.assistant_photo_summary, R.string.assistant_light_preview_summary,
                 R.string.assistant_lens_indicator_summary, R.string.assistant_lens_motion_summary,
-                R.string.assistant_skip_tele_3x_summary, R.string.assistant_raw_summary,
+                R.string.assistant_skip_tele_3x_summary, R.string.assistant_macro_mode_summary,
+                R.string.assistant_raw_summary,
                 R.string.assistant_video_summary, R.string.assistant_light_summary,
                 R.string.assistant_focus_summary, R.string.assistant_panel_light_summary,
                 R.string.assistant_camera2_summary,

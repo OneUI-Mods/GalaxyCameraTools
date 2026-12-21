@@ -49,8 +49,13 @@
     <string name="lens_motion_title">レンズ切り替えを滑らかにする</string>
     <string name="lens_motion_summary">写真・動画モードで、画面の更新に合わせて対数カーブでズームし、レンズを滑らかに切り替えます。スーパー手ブレ補正・水平ロックにも対応します。</string>
     <string name="skip_tele_3x_title">3倍レンズを常に使用しない</string>
-  <string name="skip_tele_3x_summary">Galaxy S26 Ultraで3倍望遠を使わず、広角の画像を切り出します。5倍望遠は引き続き使えます。下のコンパニオンを導入して端末を再起動してください。</string>
-  <string name="companion_title">3倍望遠用コンパニオンモジュール</string>
+  <string name="skip_tele_3x_summary">Galaxy S26 Ultraで3倍望遠を使わず、広角の画像を切り出します。5倍望遠は引き続き使えます。上部のコンパニオンを導入して端末を再起動してください。</string>
+  <string name="macro_mode_title">マクロモード</string>
+  <string name="macro_mode_summary">背面カメラに「マクロ」を追加します。超広角レンズ（0.6倍）だけを使い、レーザーAFでピントを合わせながら最大15倍までズームできます。画面上部のコンパニオンを導入または更新し、端末を再起動してください。</string>
+  <string name="assistant_macro_mode_summary">超広角レンズ（0.6倍）だけで接写します。レーザーAFと最大15倍のズームに対応します。最新版のGalaxy Camera Toolsコンパニオンが必要です。</string>
+  <string name="macro_mode_label">マクロ</string>
+  <string name="macro_mode_description">マクロモードでは、背面の超広角レンズ（0.6倍）だけで接写します。レーザーAFでピントを合わせ、最大15倍までズームできます。</string>
+  <string name="companion_title">3倍望遠スキップ・マクロ用コンパニオンモジュール</string>
   <string name="companion_active">有効（%1$s）</string>
   <string name="companion_version_code">バージョンコード %1$d</string>
   <string name="companion_update_available">更新可能（%1$s）</string>
@@ -59,7 +64,7 @@
   <string name="companion_pending_mount">端末の起動時にコンパニオンのマウントが完了するのを待っています。</string>
   <string name="companion_mount_failed">マウントに失敗しました。ルート管理アプリのマウント設定を確認してください。</string>
   <string name="companion_patch_failed">パッチの適用に失敗しました。カメラのバージョンが非対応の可能性があります。</string>
-  <string name="companion_stock_active">純正のカメラ処理が動作中です。3倍望遠はスキップされません。</string>
+  <string name="companion_stock_active">純正のカメラ処理が動作中です。3倍望遠のスキップとマクロのレンズ制限は適用されません。</string>
   <string name="companion_missing">未導入です。導入にはルート権限が必要です。</string>
   <string name="companion_inactive">導入済みですが無効です。ルート管理アプリで状態を確認してください。</string>
   <string name="companion_metamodule_warning">マウント用メタモジュールが見つかりません。再起動前にルート管理アプリで導入してください。</string>
@@ -70,7 +75,7 @@
   <string name="companion_installing">導入中…</string>
   <string name="companion_updating">更新中…</string>
   <string name="companion_rebooting">再起動中…</string>
-  <string name="companion_install_prompt">3倍望遠のスキップにはコンパニオンが必要です。ルート権限を許可すると、KernelSU、APatch、Magiskのいずれかで導入します。導入後は都合のよいときに端末を再起動してください。</string>
+  <string name="companion_install_prompt">3倍望遠のスキップとマクロモードにはコンパニオンが必要です。ルート権限を許可すると、KernelSU、APatch、Magiskのいずれかで導入します。導入後は都合のよいときに端末を再起動してください。</string>
   <string name="companion_confirm_reboot">今すぐ端末を再起動しますか？</string>
   <string name="companion_save_work">すべてのアプリが終了します。作業中のデータを保存してから再起動してください。</string>
   <string name="companion_root_denied">ルート権限を取得できませんでした。ルート管理アプリで許可を確認してください。</string>

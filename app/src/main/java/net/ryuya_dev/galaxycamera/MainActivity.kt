@@ -144,6 +144,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun addCameraSettings() {
         val camera = tabs!!.page(R.string.tab_camera)
+        if (UltraTeleDeviceSupport.isSupported(this)) {
+            addCompanionCard(camera)
+        }
         addShutterSoundSetting(camera)
         section(camera, R.string.photo_section)
         toggle(camera, ConfigProvider.FPS, R.string.photo_title, R.string.photo_summary)
@@ -173,7 +176,7 @@ class MainActivity : AppCompatActivity() {
                 R.string.skip_tele_3x_title,
                 R.string.skip_tele_3x_summary,
             )
-            addCompanionCard(camera)
+            toggle(camera, ConfigProvider.MACRO_MODE, R.string.macro_mode_title, R.string.macro_mode_summary)
         }
         section(camera, R.string.video_section)
         toggle(camera, ConfigProvider.VIDEO, R.string.video_title, R.string.video_summary)
@@ -366,7 +369,7 @@ class MainActivity : AppCompatActivity() {
                 val update = Bundle()
                 update.putBoolean(key, on)
                 getContentResolver().call(ConfigProvider.URI!!, "set", null, update)
-                if (on && key == ConfigProvider.SKIP_TELE_3X) offerCompanion()
+                if (on && (key == ConfigProvider.SKIP_TELE_3X || key == ConfigProvider.MACRO_MODE)) offerCompanion()
             }
         )
         body.setOnClickListener(

@@ -225,6 +225,11 @@ class AssistantUi17(runtime: HostRuntime) {
                         R.string.skip_tele_3x_title,
                         R.string.assistant_skip_tele_3x_summary,
                     ),
+                    SwitchSpec(
+                        ConfigProvider.MACRO_MODE,
+                        R.string.macro_mode_title,
+                        R.string.assistant_macro_mode_summary,
+                    ),
                     SwitchSpec(ConfigProvider.ANIMATION, R.string.raw_title, R.string.assistant_raw_summary),
                 ),
             ),
@@ -247,7 +252,9 @@ class AssistantUi17(runtime: HostRuntime) {
 
         internal fun visibleGroups(ultraTeleSupported: Boolean): List<GroupSpec> =
             if (ultraTeleSupported) groups else groups.map { group ->
-                group.copy(switches = group.switches.filterNot { it.key == ConfigProvider.SKIP_TELE_3X })
+                group.copy(switches = group.switches.filterNot {
+                    it.key == ConfigProvider.SKIP_TELE_3X || it.key == ConfigProvider.MACRO_MODE
+                })
             }
 
         internal fun visibleSwitches(ultraTeleSupported: Boolean): List<SwitchSpec> =

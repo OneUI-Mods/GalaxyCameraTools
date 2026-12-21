@@ -20,8 +20,11 @@ internal object DexKitConfig {
     val SHUTTER_MENU_BINDINGS =
         setOf(SHUTTER_MENU_OWNER, SHUTTER_MENU_GETTER, SHUTTER_MENU_FLAG_TYPE,
             SHUTTER_AUDIO_OWNER, FORCE_SHUTTER_OWNER, FORCE_SHUTTER_GETTER)
+    // 初期ズームの設定キー型と書き込みメソッドを含まない旧キャッシュとは分ける。
+    const val MACRO_MODE_RULE = "camera-macro-mode-v3"
     val FEATURE_PREFIXES = setOf<String>(
         "camera-preview-callback-v1",
+        MACRO_MODE_RULE,
         "expertraw-pro-v1",
     )
     val TARGETS =

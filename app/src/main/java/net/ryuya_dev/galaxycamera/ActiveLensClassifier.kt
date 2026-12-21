@@ -79,6 +79,13 @@ internal fun LensBadge.compactLabel(): String = when (this) {
     is LensBadge.FocalLength -> String.format(Locale.ROOT, "%.1fmm", millimeters)
 }
 
+/** アイコン列の向きを優先し、空のときは補助ボタンや親コンテナの回転から向きを補う。 */
+internal fun resolveIndicatorRotation(
+    iconRotation: Float?,
+    fallbackButtonRotation: Float?,
+    ancestorRotation: Float,
+): Float = iconRotation ?: fallbackButtonRotation ?: if (ancestorRotation == 0f) 0f else -ancestorRotation
+
 internal fun isQuarterTurnRotation(rotation: Float): Boolean {
     val normalized = ((rotation % 360f) + 360f) % 360f
     return abs(normalized - 90f) < 45f || abs(normalized - 270f) < 45f

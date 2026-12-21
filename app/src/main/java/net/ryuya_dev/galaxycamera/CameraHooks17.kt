@@ -231,7 +231,9 @@ class CameraHooks17(runtime: HostRuntime) {
             },
         )
         PhotoPreviewStream17(rt, this).install()
-        SkipTele3x17(rt).install()
+        val macroMode = MacroMode17(rt)
+        macroMode.install()
+        SkipTele3x17(rt) { macroMode.isActive() }.install()
         PhotoZoomTiming17(rt, this).install()
         VideoModes17(rt, this).install()
         UltraWideLight17(rt).install()

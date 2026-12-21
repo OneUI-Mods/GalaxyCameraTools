@@ -49,8 +49,13 @@
     <string name="lens_motion_title">平滑切换镜头</string>
     <string name="lens_motion_summary">在照片和视频模式下，变焦倍率沿对数曲线变化，并与屏幕刷新同步，让镜头切换更流畅。支持超级防抖和水平锁定。</string>
     <string name="skip_tele_3x_title">始终不使用 3 倍长焦镜头</string>
-  <string name="skip_tele_3x_summary">仅适用于 Galaxy S26 Ultra。使用广角画面裁切代替 3 倍长焦，仍可使用 5 倍长焦。请安装下方的配套模块并重启设备。</string>
-  <string name="companion_title">3 倍长焦配套模块</string>
+  <string name="skip_tele_3x_summary">仅适用于 Galaxy S26 Ultra。使用广角画面裁切代替 3 倍长焦，仍可使用 5 倍长焦。请安装顶部的配套模块并重启设备。</string>
+  <string name="macro_mode_title">微距模式</string>
+  <string name="macro_mode_summary">为后置相机添加“微距”模式。该模式仅使用 0.6 倍超广角镜头，支持激光自动对焦和最高 15 倍变焦。请在页面顶部安装或更新配套模块，然后重启设备。</string>
+  <string name="assistant_macro_mode_summary">仅使用 0.6 倍超广角镜头近距离拍摄，支持激光自动对焦和最高 15 倍变焦。需要最新版 Galaxy Camera Tools 配套模块。</string>
+  <string name="macro_mode_label">微距</string>
+  <string name="macro_mode_description">微距模式仅使用后置 0.6 倍超广角镜头近距离拍摄，支持激光自动对焦和最高 15 倍变焦。</string>
+  <string name="companion_title">跳过 3 倍长焦与微距模式配套模块</string>
   <string name="companion_active">已启用（%1$s）</string>
   <string name="companion_version_code">版本代码 %1$d</string>
   <string name="companion_update_available">有可用更新（%1$s）</string>
@@ -59,7 +64,7 @@
   <string name="companion_pending_mount">设备启动中，正在等待配套模块挂载完成。</string>
   <string name="companion_mount_failed">挂载失败。请检查 root 管理应用的挂载设置。</string>
   <string name="companion_patch_failed">补丁应用失败。相机软件可能不兼容。</string>
-  <string name="companion_stock_active">原厂相机服务仍在运行，3 倍长焦仍可能启用。</string>
+  <string name="companion_stock_active">原厂相机服务仍在运行，跳过 3 倍长焦和微距镜头限制均未生效。</string>
   <string name="companion_missing">未安装。安装需要 root 权限。</string>
   <string name="companion_inactive">已安装但未启用。请在 root 管理应用中检查状态。</string>
   <string name="companion_metamodule_warning">未检测到挂载元模块。请先在 root 管理应用中安装，再重启设备。</string>
@@ -70,7 +75,7 @@
   <string name="companion_installing">正在安装…</string>
   <string name="companion_updating">正在更新…</string>
   <string name="companion_rebooting">正在重启…</string>
-  <string name="companion_install_prompt">跳过 3 倍长焦需要配套模块。请授予 root 权限，以便通过 KernelSU、APatch 或 Magisk 安装。安装后可自行选择重启时间。</string>
+  <string name="companion_install_prompt">跳过 3 倍长焦和微距模式都需要配套模块。请授予 root 权限，以便通过 KernelSU、APatch 或 Magisk 安装。安装后可自行选择重启时间。</string>
   <string name="companion_confirm_reboot">立即重启设备？</string>
   <string name="companion_save_work">重启将关闭所有应用。请先保存正在处理的内容。</string>
   <string name="companion_root_denied">未获得 root 权限。请在 root 管理应用中检查授权。</string>

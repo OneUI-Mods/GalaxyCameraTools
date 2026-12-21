@@ -53,6 +53,27 @@ class ActiveLensClassifierTest {
     }
 
     @Test
+    fun visibleIconRotationTakesPriorityEvenWhenUpright() {
+        assertEquals(90f, resolveIndicatorRotation(90f, -90f, 180f), 0f)
+        assertEquals(0f, resolveIndicatorRotation(0f, 90f, 90f), 0f)
+    }
+
+    @Test
+    fun emptyIconListUsesEntryButtonRotationEvenWhenUpright() {
+        assertEquals(-90f, resolveIndicatorRotation(null, -90f, -90f), 0f)
+        assertEquals(0f, resolveIndicatorRotation(null, 0f, 90f), 0f)
+    }
+
+    @Test
+    fun missingIconsAndButtonInvertAncestorRotationAndNormalizeZero() {
+        assertEquals(-90f, resolveIndicatorRotation(null, null, 90f), 0f)
+        assertEquals(90f, resolveIndicatorRotation(null, null, -90f), 0f)
+        for (rotation in listOf(0f, -0f)) {
+            assertEquals(0f.toRawBits(), resolveIndicatorRotation(null, null, rotation).toRawBits())
+        }
+    }
+
+    @Test
     fun quarterTurnNormalizesNegativeAndRepeatedTurnsWithStrictBoundaries() {
         for (angle in listOf(46f, 90f, 134f, 226f, 270f, 314f, -90f, -270f, 450f, -450f)) {
             assertTrue(angle.toString(), isQuarterTurnRotation(angle))

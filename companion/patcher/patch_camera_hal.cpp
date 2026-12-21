@@ -327,11 +327,12 @@ Word move(unsigned value, unsigned shift = 0, bool keep = false) {
 }
 
 struct Sat {
-  unsigned object, first, second, third;
+  unsigned object, first, second, third, fallback2Uw;
 };
 struct Mcx {
   unsigned config, count, tele2;
   unsigned first, second, skip, tele1, threshold, upper, wide, zoom;
+  unsigned uw, wideEnable, wideThreshold, tele2Threshold, uwUpper, tele1Upper;
 };
 struct Site {
   Address pc;
@@ -340,12 +341,15 @@ struct Site {
   Mcx mcx{};
 };
 
-constexpr size_t satWords = 12, mcxWords = 32;
+constexpr size_t satWords = 15, mcxWords = 44;
+constexpr size_t v3SatWords = 12, v3McxWords = 32, v4McxWords = 46, v5McxWords = 47;
+// S26 Ultra の実行ページ末尾は退避値を含めて 192 バイトまで。
+static_assert((mcxWords + 1) * sizeof(Word) <= 192);
 constexpr unsigned policyOffset = 0xd0;
-constexpr Word policyBit = 24;
+constexpr Word skipBit = 24, macroBit = 25;
 constexpr Word ret = 0xd65f03c0;
-Word testPolicy(unsigned distance) {
-  return 0x36000000 | (policyBit << 19) | (distance << 5);
+Word testPolicy(Word bit, unsigned distance) {
+  return 0x36000000 | (bit << 19) | (distance << 5);
 }
 
 Code trampoline(const Site &site, Address va, Address plt) {
@@ -358,20 +362,113 @@ Code trampoline(const Site &site, Address va, Address plt) {
     // 合流点のロードを先に実行し、CFI が参照する x9 と戻り先を保護する。
     // スタック上の初期化引数は必ず SP の復元後に書き換える。
     return {site.original, 0xa9bf7be9, bl(va + 8, plt), policy, 0xa8c17be9,
-            testPolicy(satWords - 1 - 5), move(1),
+            testPolicy(macroBit, 8 - 5), memory(strW, 31, 31, s.fallback2Uw), ret,
+            testPolicy(skipBit, satWords - 1 - 8), move(1),
             memory(strW, 1, rt(site.original), s.object), memory(strW, 1, 31, s.first),
             memory(strW, 1, 31, s.second), memory(strW, 1, 31, s.third), ret};
   }
   const auto &m = site.mcx;
   const auto cfg = m.config;
   constexpr unsigned done = mcxWords - 2;
+  constexpr unsigned skip = 22;
   // 奇数かつ 255 を超える変位は STURH に入らないので、x2 に実効アドレスを作る。
   auto address = [cfg](unsigned offset) {
     require(offset < 4096);
     return addX | (offset << 10) | (cfg << 5) | 2;
   };
-  // 設定が無効、4 眼未満、または望遠の片方が無効なら復元した LDP へ直行する。
-  return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe, testPolicy(done - 4),
+  // どちらのビットもない場合と 4 眼未満の場合は元の LDP に戻る。
+  return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe,
+          0xf268041f, 0x54000000 | ((done - 5) << 5),
+          memory(ldrW, 1, cfg, m.count), 0x7100103f, 0x5400000b | ((done - 8) << 5),
+          // 50MP では 3 倍が無効でもマクロを優先し、超広角が無効な 200MP では純正に戻す。
+          testPolicy(macroBit, skip - 9),
+          memory(ldrB, 1, cfg, m.uw), 0x34000001 | ((done - 11) << 5),
+          // 広角と両望遠を無効にし、推奨カメラの再選択でも超広角を維持する。
+          memory(strB, 31, cfg, m.wideEnable), memory(strH, 31, cfg, m.tele1),
+          move(0x447a, 16), memory(strW, 1, cfg, m.wideThreshold),
+          memory(strW, 1, cfg, m.threshold), memory(strW, 1, cfg, m.tele2Threshold),
+          move(0x42c8, 16), memory(strW, 1, cfg, m.uwUpper),
+          // 復帰直後の ORR を非ゼロにし、純正の全フォールバック無効化処理を通す。
+          0x52800020u | rt(site.original), ret,
+          // 3 倍スキップには両方の望遠レンズが必要。
+          memory(ldrB, 1, cfg, m.tele1), 0x34000001 | ((done - (skip + 1)) << 5),
+          memory(ldrB, 1, cfg, m.tele2), 0x34000001 | ((done - (skip + 3)) << 5),
+          move(0x103), address(m.first), memory(strH, 1, 2, 0),
+          address(m.second), memory(strH, 1, 2, 0),
+          move(1), memory(strW, 1, cfg, m.skip), memory(strB, 31, cfg, m.tele1),
+          move(0x447a, 16), memory(strW, 1, cfg, m.threshold),
+          // フォールバックの終了境界を超える 15 倍を 1 命令で設定する。
+          move(0x4170, 16), memory(strW, 1, cfg, m.upper),
+          move(0x4000, 16), memory(strW, 1, cfg, m.wide),
+          move(0x4120, 16), memory(strW, 1, cfg, m.zoom), site.original, ret};
+}
+
+// 旧版の照合専用。SAT は v3 のみ、MCX は v3 から v5 までを扱う。
+Code previousTrampoline(const Site &site, Address va, Address plt, size_t words) {
+  const auto policy = memory(ldrX, 0, 0, policyOffset);
+  if (site.sat) {
+    const auto &s = *site.sat;
+    return {site.original, 0xa9bf7be9, bl(va + 8, plt), policy, 0xa8c17be9,
+            testPolicy(skipBit, v3SatWords - 1 - 5), move(1),
+            memory(strW, 1, rt(site.original), s.object), memory(strW, 1, 31, s.first),
+            memory(strW, 1, 31, s.second), memory(strW, 1, 31, s.third), ret};
+  }
+  const auto &m = site.mcx;
+  const auto cfg = m.config;
+  const unsigned done = words - 2;
+  auto address = [cfg](unsigned offset) {
+    require(offset < 4096);
+    return addX | (offset << 10) | (cfg << 5) | 2;
+  };
+  if (words == v5McxWords) {
+    // v5 は 10 倍で超広角から 3 倍望遠へ切り替える。
+    constexpr unsigned skip = 27;
+    return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe,
+            0xf268041f, 0x54000000 | ((done - 5) << 5),
+            memory(ldrW, 1, cfg, m.count), 0x7100103f, 0x5400000b | ((done - 8) << 5),
+            memory(ldrB, 1, cfg, m.tele1), 0x34000001 | ((done - 10) << 5),
+            testPolicy(macroBit, skip - 11),
+            memory(ldrB, 1, cfg, m.uw), 0x34000001 | ((done - 13) << 5),
+            memory(strB, 31, cfg, m.wideEnable), memory(strB, 31, cfg, m.tele2),
+            move(0x447a, 16), memory(strW, 1, cfg, m.wideThreshold), memory(strW, 1, cfg, m.tele2Threshold),
+            move(0x411f, 16), memory(strW, 1, cfg, m.threshold),
+            move(0x4140, 16), memory(strW, 1, cfg, m.uwUpper),
+            move(0x42c8, 16), memory(strW, 1, cfg, m.tele1Upper),
+            0x52800020u | rt(site.original), ret,
+            memory(ldrB, 1, cfg, m.tele2), 0x34000001 | ((done - (skip + 1)) << 5),
+            move(0x103), address(m.first), memory(strH, 1, 2, 0),
+            address(m.second), memory(strH, 1, 2, 0),
+            move(1), memory(strW, 1, cfg, m.skip), memory(strB, 31, cfg, m.tele1),
+            move(0x447a, 16), memory(strW, 1, cfg, m.threshold),
+            move(0x4170, 16), memory(strW, 1, cfg, m.upper),
+            move(0x4000, 16), memory(strW, 1, cfg, m.wide),
+            move(0x4120, 16), memory(strW, 1, cfg, m.zoom), site.original, ret};
+  }
+  if (words == v4McxWords) {
+    // v4 のマクロは純正の 3 倍切替閾値を維持し、超広角の上限を 4 倍にする。
+    constexpr unsigned skip = 25;
+    return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe,
+            0xf268041f, 0x54000000 | ((done - 5) << 5),
+            memory(ldrW, 1, cfg, m.count), 0x7100103f, 0x5400000b | ((done - 8) << 5),
+            memory(ldrB, 1, cfg, m.tele1), 0x34000001 | ((done - 10) << 5),
+            testPolicy(macroBit, skip - 11),
+            memory(ldrB, 1, cfg, m.uw), 0x34000001 | ((done - 13) << 5),
+            memory(strB, 31, cfg, m.wideEnable), memory(strB, 31, cfg, m.tele2),
+            move(0x447a, 16), memory(strW, 1, cfg, m.wideThreshold), memory(strW, 1, cfg, m.tele2Threshold),
+            move(0x4080, 16), memory(strW, 1, cfg, m.uwUpper),
+            move(0x42c8, 16), memory(strW, 1, cfg, m.tele1Upper),
+            0x52800020u | rt(site.original), ret,
+            memory(ldrB, 1, cfg, m.tele2), 0x34000001 | ((done - (skip + 1)) << 5),
+            move(0x103), address(m.first), memory(strH, 1, 2, 0),
+            address(m.second), memory(strH, 1, 2, 0),
+            move(1), memory(strW, 1, cfg, m.skip), memory(strB, 31, cfg, m.tele1),
+            move(0x447a, 16), memory(strW, 1, cfg, m.threshold),
+            move(0xffff), move(0x416f, 16, true), memory(strW, 1, cfg, m.upper),
+            move(0x4000, 16), memory(strW, 1, cfg, m.wide),
+            move(0x4120, 16), memory(strW, 1, cfg, m.zoom), site.original, ret};
+  }
+  require(words == v3McxWords);
+  return {0xf81f0ffe, bl(va + 4, plt), policy, 0xf84107fe, testPolicy(skipBit, done - 4),
           memory(ldrW, 1, cfg, m.count), 0x7100103f, 0x5400000b | ((done - 7) << 5),
           memory(ldrB, 1, cfg, m.tele1), 0x34000001 | ((done - 9) << 5),
           memory(ldrB, 1, cfg, m.tele2), 0x34000001 | ((done - 11) << 5),
@@ -384,15 +481,27 @@ Code trampoline(const Site &site, Address va, Address plt) {
           move(0x4120, 16), memory(strW, 1, cfg, m.zoom), site.original, ret};
 }
 
+// BL の飛び先から実行セグメント末尾までが既知の命令列と退避値の長さに一致するか調べる。
+size_t patchedWords(const Segment &p, Address target, bool sat) {
+  if (target < p.va || target >= p.va + p.filesz) return 0;
+  const Address length = p.va + p.filesz - target;
+  if (length % sizeof(Word)) return 0;
+  const auto words = length / sizeof(Word) - 1;
+  const bool known = sat ? words == satWords || words == v3SatWords
+                         : words == mcxWords || words == v5McxWords ||
+                           words == v4McxWords || words == v3McxWords;
+  return known ? words : 0;
+}
+
 // フック点の BL を辿り、上書きされた元命令を取り出す。通常の関数呼び出しは除外する。
 Word originalAt(const Elf &elf, Address pc, bool sat) {
   const auto w = elf.code(pc);
   if (!call(w)) return w;
   const auto &p = elf.segments[elf.executable];
   const Address target = called(pc, w);
-  const Address length = ((sat ? satWords : mcxWords) + 1) * 4;
-  if (p.filesz < length || target != p.va + p.filesz - length) return w;
-  return elf.read<Word>(p.offset + p.filesz - length + (sat ? 0 : (mcxWords - 2) * 4));
+  const auto words = patchedWords(p, target, sat);
+  if (!words) return w;
+  return elf.read<Word>(p.offset + (target - p.va) + (sat ? 0 : (words - 2) * sizeof(Word)));
 }
 
 bool policyLoad(const Elf &elf, Address begin, Address end) {
@@ -414,11 +523,14 @@ void findSat(const Elf &elf, Address pc, std::vector<Site> &sites) {
   // rn(obj) は 50MP 分岐の命令パターンの照合にだけ使う。
   if (!saved(rn(obj)) || rn(obj) == reg || rn(a) != 31 || rn(b) != 31 || rn(c) != 31) return;
   for (auto w : {obj, a, b, c}) if (opcode(w) != strW || rt(w) != reg) return;
-  const Sat sat{displacement(obj), displacement(a), displacement(b), displacement(c)};
+  Sat sat{displacement(obj), displacement(a), displacement(b), displacement(c), 0};
   if (sat.object != 0xa0 || sat.first != 0x3f4 || sat.second != 0x404 || sat.third != 0x414) return;
   const auto [begin, end] = elf.bounds(pc);
   if (!policyLoad(elf, begin, end)) return;
   for (Address hook = pc + 20; hook <= pc + 20 + 8 * 4 && hook + 4 <= end; hook += 4) {
+    const auto fallback = elf.code(hook - 4);
+    if (opcode(fallback) != strW || rn(fallback) != 31 || displacement(fallback) != 0x41c) continue;
+    sat.fallback2Uw = displacement(fallback);
     const auto w = originalAt(elf, hook, true);
     if (opcode(w) == ldrX && rn(w) == 31 && saved(rt(w)) && displacement(w) + 8 <= sat.first)
       sites.push_back({hook, w, sat});
@@ -522,21 +634,22 @@ bool skipBlock(const Elf &elf, Address begin, Address end, Mcx &result) {
   return true;
 }
 
-bool thresholds(const Elf &elf, Address begin, Address hook, unsigned cfg) {
-  bool pair = false, boundary = false, next = false;
+bool thresholds(const Elf &elf, Address begin, Address hook, Mcx &m) {
+  bool boundary = false;
   std::array<bool, 32> high{};
   for (auto pc = std::max(begin, hook - std::min<Address>(hook, 128 * 4)); pc < hook; pc += 4) {
     const auto w = elf.code(pc);
-    if (rn(w) == cfg) {
-      if (opcode(w) == strX && displacement(w) == 0x90) pair = true;
+    if (rn(w) == m.config) {
+      // 64 ビットの一括書き込みの上位側が広角の閾値。
+      if (opcode(w) == strX && displacement(w) == 0x90) m.wideThreshold = displacement(w) + 4;
       if (opcode(w) == strW && displacement(w) == 0x98 && high[rt(w)]) boundary = true;
-      if (opcode(w) == strS && displacement(w) == 0x9c) next = true;
+      if (opcode(w) == strS && displacement(w) == 0x9c) m.tele2Threshold = displacement(w);
     }
     if (call(w)) high.fill(false);
     if (opcode(w) != strW && opcode(w) != strX && opcode(w) != strS)
       high[rt(w)] = (w & ~31u) == (0x72a00000u | (0x403f << 5)) && rt(w) != 31;
   }
-  return pair && boundary && next;
+  return m.wideThreshold == 0x94 && boundary && m.tele2Threshold == 0x9c;
 }
 
 void findMcx(const Elf &elf, Address pc, std::vector<Site> &sites) {
@@ -546,15 +659,24 @@ void findMcx(const Elf &elf, Address pc, std::vector<Site> &sites) {
   const auto ldp = originalAt(elf, pc, false);
   if ((ldp & 0xffff8000) != (ldpW | (0x4c / 4 << 15)) || !saved(rn(ldp))) return;
   const auto cfg = rn(ldp), a = rt(ldp), b = (ldp >> 10) & 31;
-  if (a == b || a == 31 || b == 31 || a == cfg || b == cfg) return;
+  // 復帰時のロードやマクロ用の MOV で戻り先の x30 を壊さない。
+  if (a == b || a >= 30 || b >= 30 || a == cfg || b == cfg) return;
   if (rn(combine) != a || rm(combine) != b || rt(combine) == cfg) return;
   const auto [begin, end] = elf.bounds(pc);
-  if (pc + 12 > end || !thresholds(elf, begin, pc, cfg)) return;
-  const auto target = relative(pc + 8, extend(zero >> 5, 19) * 4);
-  if (target < begin || target >= end) return;
-
   Mcx m{};
   m.config = cfg;
+  if (pc + 32 > end || !thresholds(elf, begin, pc, m)) return;
+  const auto target = relative(pc + 8, extend(zero >> 5, 19) * 4);
+  // マクロが利用する純正の無効化経路と、そこを飛び越す分岐を照合する。
+  const auto lux = elf.code(pc + 12);
+  if (target < pc + 32 || target >= end || (lux & ~31u) != 0x12800c40u ||
+      rt(lux) == 31 || rt(lux) == cfg ||
+      elf.code(pc + 16) != memory(strW, 31, cfg, 0x15c) ||
+      elf.code(pc + 20) != memory(strW, 31, cfg, 0x1ac) ||
+      elf.code(pc + 24) != memory(strW, 31, cfg, 0x1fc) ||
+      elf.code(pc + 28) != memory(strW, rt(lux), cfg, 0xf4)) return;
+
+  std::array<unsigned, 4> flags{};
   unsigned enabled = 0;
   // カメラ数は合流点の前後、各カメラの有効フラグは合流後だけで確認する。
   const auto first = std::max(begin, pc - std::min<Address>(pc, 96 * 4));
@@ -566,15 +688,25 @@ void findMcx(const Elf &elf, Address pc, std::vector<Site> &sites) {
     if (((op == ldrW || op == strW) && displacement(w) == 0x24) ||
         (op == ldpW && ((w >> 15) & 0x7f) * 4 == 0x24))
       m.count = 0x24;
-    if (at >= pc + 12 && op == ldrB && enabled < 4 && displacement(w) == 0xa0 + enabled) {
-      if (++enabled == 4) m.tele2 = displacement(w);
-    }
+    if (at >= pc + 32 && op == ldrB && enabled < flags.size() && displacement(w) == 0xa0 + enabled)
+      flags[enabled++] = displacement(w);
   }
-  if (enabled != 4 || !m.count) return;
+  if (enabled != flags.size() || !m.count) return;
+  m.uw = flags[0];
+  m.wideEnable = flags[1];
+  m.tele2 = flags[3];
   // m3q の 50MP 分岐は合流点より前にある。合流後にある従来の配置にも対応する。
-  if (skipBlock(elf, std::max(begin, pc - std::min<Address>(pc, 400 * 4)), pc, m) ||
-      skipBlock(elf, pc + 12, std::min(end, pc + 320 * 4), m))
-    sites.push_back({pc, ldp, std::nullopt, m});
+  if (!skipBlock(elf, std::max(begin, pc - std::min<Address>(pc, 400 * 4)), pc, m) &&
+      !skipBlock(elf, pc + 32, std::min(end, pc + 320 * 4), m)) return;
+  // STRH で両望遠だけを同時に無効化できるように、読み出し位置と整列・隣接を確認する。
+  if (m.tele1 != flags[2] || m.tele2 != flags[3] || m.tele1 % 2 != 0 || m.tele2 != m.tele1 + 1) return;
+  // 各レンズの開閉範囲は下限・上限の 8 バイト組、切替閾値は 4 バイト刻み。
+  if (m.threshold != m.wideThreshold + 4 ||
+      m.tele2Threshold != m.threshold + 4 || m.wide != m.upper + 12) return;
+  m.uwUpper = m.upper - 8;
+  m.tele1Upper = m.wide - 4;
+  if (m.uwUpper != 0x74 || m.tele1Upper != 0x84) return;
+  sites.push_back({pc, ldp, std::nullopt, m});
 }
 
 Site locate(const Elf &elf) {
@@ -590,26 +722,41 @@ Site locate(const Elf &elf) {
   return sites.front();
 }
 
-void process(Bytes &data, bool verifyOnly) {
+void process(Bytes &data, bool verifyOnly, bool identify = false) {
   Elf elf(data);
   const auto site = locate(elf);
   const auto instruction = elf.code(site.pc);
   const bool patched = call(instruction);
   require(patched || !verifyOnly, "パッチ未適用です");
-  const Address words = site.sat ? satWords : mcxWords;
+  auto p = elf.segments[elf.executable];
+  const auto currentWords = site.sat ? satWords : mcxWords;
+  const auto words = patched ? patchedWords(p, called(site.pc, instruction), site.sat.has_value())
+                             : currentWords;
+  require(words != 0);
+  const bool previous = words != currentWords;
   // RET 直後の 1 ワードに元命令の反転値を保存し、別の有効なロードへの改変も検出する。
   const auto length = (words + 1) * 4;
   const auto va = elf.cave(length, patched);
   const auto branch = bl(site.pc, va);
-  auto expected = trampoline(site, va, elf.getInstance);
+  auto expected = previous ? previousTrampoline(site, va, elf.getInstance, words)
+                           : trampoline(site, va, elf.getInstance);
   require(expected.size() == words);
   expected.push_back(~site.original);
-  auto p = elf.segments[elf.executable];
   const auto offset = p.offset + (va - p.va);
   if (patched) {
     require(called(site.pc, instruction) == va && instruction == branch &&
             !std::memcmp(data.data() + offset, expected.data(), length),
             "フックまたはトランポリンが一致しません");
+    require(!previous || !verifyOnly || identify, "旧版のパッチです");
+    if (previous && !verifyOnly) {
+      // 入力ファイルには触れず、メモリ上で純正の配置に戻して新版の余白も検査する。
+      elf.write(elf.text.offset + (site.pc - elf.text.va), site.original);
+      std::memset(data.data() + offset, 0, length);
+      p.filesz -= length;
+      p.memsz -= length;
+      elf.write(elf.header.phoff + elf.executable * sizeof(Segment), p);
+      process(data, false);
+    }
     return;
   }
   elf.write(elf.text.offset + (site.pc - elf.text.va), branch);
@@ -642,9 +789,9 @@ bool writeAll(int fd, const Bytes &data) {
   return true;
 }
 
-void patchFile(const char *input, const char *output) {
+void patchFile(const char *input, const char *output, bool identify = false) {
   auto data = readFile(input);
-  process(data, !output);
+  process(data, !output, identify);
   if (!output) return;
   std::string temp = std::string(output) + ".XXXXXX";
   const int fd = mkstemp(temp.data());
@@ -667,7 +814,8 @@ int run(int argc, const char *const *argv) {
   if (argc != 3) return 2;
   try {
     const std::string_view option(argv[1]);
-    if (option == "--is-patched" || option == "--verify-only") patchFile(argv[2], nullptr);
+    if (option == "--is-patched") patchFile(argv[2], nullptr, true);
+    else if (option == "--verify-only") patchFile(argv[2], nullptr);
     else if (option.starts_with("--")) return 2;
     else patchFile(argv[1], argv[2]);
     return 0;

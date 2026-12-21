@@ -49,8 +49,13 @@
     <string name="lens_motion_title">平滑切換鏡頭</string>
     <string name="lens_motion_summary">在相片和影片模式下，變焦倍率沿對數曲線變化，並與螢幕更新同步，讓鏡頭切換更流暢。支援超級防手震和水平鎖定。</string>
     <string name="skip_tele_3x_title">始終不使用 3 倍望遠鏡頭</string>
-  <string name="skip_tele_3x_summary">僅適用於 Galaxy S26 Ultra。以廣角畫面裁切取代 3 倍望遠，仍可使用 5 倍望遠。請安裝下方的配套模組並重新啟動裝置。</string>
-  <string name="companion_title">3 倍望遠配套模組</string>
+  <string name="skip_tele_3x_summary">僅適用於 Galaxy S26 Ultra。以廣角畫面裁切取代 3 倍望遠，仍可使用 5 倍望遠。請安裝頂部的配套模組並重新啟動裝置。</string>
+  <string name="macro_mode_title">微距模式</string>
+  <string name="macro_mode_summary">為後置相機新增「微距」模式。此模式僅使用 0.6 倍超廣角鏡頭，支援雷射自動對焦和最高 15 倍變焦。請在畫面頂端安裝或更新配套模組，然後重新啟動裝置。</string>
+  <string name="assistant_macro_mode_summary">僅使用 0.6 倍超廣角鏡頭近距離拍攝，支援雷射自動對焦和最高 15 倍變焦。需要最新版的 Galaxy Camera Tools 配套模組。</string>
+  <string name="macro_mode_label">微距</string>
+  <string name="macro_mode_description">微距模式僅使用後置 0.6 倍超廣角鏡頭近距離拍攝，支援雷射自動對焦和最高 15 倍變焦。</string>
+  <string name="companion_title">略過 3 倍望遠與微距模式配套模組</string>
   <string name="companion_active">已啟用（%1$s）</string>
   <string name="companion_version_code">版本代碼 %1$d</string>
   <string name="companion_update_available">有可用更新（%1$s）</string>
@@ -59,7 +64,7 @@
   <string name="companion_pending_mount">裝置啟動中，正在等待配套模組掛載完成。</string>
   <string name="companion_mount_failed">掛載失敗。請檢查 root 管理應用程式的掛載設定。</string>
   <string name="companion_patch_failed">套用修補程式失敗。相機軟體可能不相容。</string>
-  <string name="companion_stock_active">原廠相機服務仍在執行，仍可能使用 3 倍望遠。</string>
+  <string name="companion_stock_active">原廠相機服務仍在執行，略過 3 倍望遠和微距鏡頭限制均未生效。</string>
   <string name="companion_missing">尚未安裝。安裝需要 root 權限。</string>
   <string name="companion_inactive">已安裝但未啟用。請在 root 管理應用程式中檢查狀態。</string>
   <string name="companion_metamodule_warning">未偵測到掛載用的中繼模組。請先在 root 管理應用程式中安裝，再重新啟動。</string>
@@ -70,7 +75,7 @@
   <string name="companion_installing">正在安裝…</string>
   <string name="companion_updating">正在更新…</string>
   <string name="companion_rebooting">正在重新啟動…</string>
-  <string name="companion_install_prompt">略過 3 倍望遠需要配套模組。請授予 root 權限，以便透過 KernelSU、APatch 或 Magisk 安裝。安裝後可自行選擇重新啟動的時間。</string>
+  <string name="companion_install_prompt">略過 3 倍望遠和微距模式都需要配套模組。請授予 root 權限，以便透過 KernelSU、APatch 或 Magisk 安裝。安裝後可自行選擇重新啟動的時間。</string>
   <string name="companion_confirm_reboot">要立即重新啟動裝置嗎？</string>
   <string name="companion_save_work">重新啟動會關閉所有應用程式。請先儲存工作內容。</string>
   <string name="companion_root_denied">未取得 root 權限。請在 root 管理應用程式中檢查授權。</string>

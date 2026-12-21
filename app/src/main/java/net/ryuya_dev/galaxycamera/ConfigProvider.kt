@@ -207,6 +207,7 @@ class ConfigProvider : ContentProvider() {
         const val CAMERA2: String = "camera2_extra_lenses"
         const val LENS_MOTION: String = "camera_lens_animation"
         const val SKIP_TELE_3X: String = "skip_tele_3x"
+        const val MACRO_MODE: String = "macro_mode"
         const val LIGHT_PREVIEW: String = "light_photo_preview"
         const val LENS_INDICATOR: String = "active_lens_indicator"
         const val SHUTTER_MENU: String = "show_shutter_sound_menu"
@@ -231,6 +232,7 @@ class ConfigProvider : ContentProvider() {
                 ConfigProvider.CAMERA2,
                 ConfigProvider.LENS_MOTION,
                 ConfigProvider.SKIP_TELE_3X,
+                ConfigProvider.MACRO_MODE,
                 ConfigProvider.LIGHT_PREVIEW,
                 ConfigProvider.LENS_INDICATOR,
                 ConfigProvider.SHUTTER_MENU,

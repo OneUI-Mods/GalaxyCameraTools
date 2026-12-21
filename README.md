@@ -4,7 +4,7 @@
 
 Galaxy Camera Tools は、Samsung カメラ、Samsung Capture、Camera Assistant、Expert RAW を拡張する実験的な Vector モジュールです。機能ごとにオン・オフを切り替えられ、専用アプリと Camera Assistant の設定は連動します。
 
-アプリのバージョンは **v0.2.44**（versionCode 53）です。署名済み release APK は、[OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases) から入手できます。
+アプリのバージョンは **v0.2.45**（versionCode 54）です。署名済み release APK は、[OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) または [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases) から入手できます。
 
 ## 対応環境
 
@@ -24,6 +24,7 @@ Galaxy Camera Tools は、Samsung カメラ、Samsung Capture、Camera Assistant
 | 使用中のレンズを表示 | プレビュー上部に、実際に使用中の物理レンズを純正 UI に馴染むデザインで表示。縦向き・横向きに対応し、横向きでは倍率などの短い表記に切り替え |
 | 純正カメラのレンズ切り替え | 写真・動画で、画面の更新に合わせてライブ映像を滑らかにズーム。スーパー手ブレ補正・水平ロックにも対応 |
 | 3倍レンズを常に使用しない | **Galaxy S26 Ultra（`m3q` / `SM-S948*`）専用**。KernelSU / APatch / Magisk 用の HAL コンパニオンモジュールが必要（アプリ内で導入・自動更新）。オンでは3倍望遠の代わりに広角の映像を切り出し、5倍望遠は引き続き使用可能。オフ時の HAL の動作は100%純正のまま |
+| マクロモード | **Galaxy S26 Ultra（`m3q` / `SM-S948*`）専用**。純正カメラのモード一覧に「マクロ」を追加（HAL コンパニオン v0.2.45 以上が必要）。超広角レンズ（0.6x）固定・レーザー AF 維持のまま最大 15x までズームでき、0.6 / 1 / 2 / 3 / 5 / 10 / 15x のショートカットに対応 |
 | 通常動画の120fps | 背面FHD・UHDの対応する録画設定を通常の動画モードに追加 |
 | 超広角のライト | 背面超広角でも純正のフラッシュ・動画ライトを使用 |
 | フラッシュ中のピント固定 | 発光前のピント位置を保持し、撮影後・キャンセル時にAFへ復帰 |
@@ -40,20 +41,20 @@ Galaxy Camera Tools は、Samsung カメラ、Samsung Capture、Camera Assistant
 
 | 使う機能 | Vector で選ぶ対象 |
 | --- | --- |
-| 起動最適化・シャッター音・写真・動画・使用中のレンズ表示・3倍望遠スキップ・超広角ライト・ピント固定 | Samsung カメラ |
+| 起動最適化・シャッター音・写真・動画・使用中のレンズ表示・3倍望遠スキップ・マクロモード・超広角ライト・ピント固定 | Samsung カメラ |
 | カメラ画面の録画・スクリーンショット時の強制音抑制 | Samsung Capture（`com.samsung.android.app.smartcapture`） |
 | Camera Assistant 内の追加設定 | Camera Assistant |
 | RAW のレンズ切り替え | Expert RAW |
 | クイックパネルのライト | Samsung カメラと SystemUI |
 | 一般アプリの追加レンズ | 利用するカメラアプリを個別に追加 |
 
-### Galaxy S26 Ultra で3倍望遠をスキップする
+### Galaxy S26 Ultra で3倍望遠スキップ・マクロモードを使う
 
-1. Galaxy Camera Tools の「カメラ」タブで「**3倍望遠用コンパニオンモジュール**」のカードから「コンパニオンを導入」をタップし、root 権限を許可します。KernelSU / APatch / Magisk の管理アプリから単体 ZIP を導入することもできます。
+1. Galaxy Camera Tools の「カメラ」タブ最上部にある **S26 Ultra HAL コンパニオンモジュール** のカードから「コンパニオンを導入（または更新）」をタップし、root 権限を許可します。KernelSU / APatch / Magisk の管理アプリから単体 ZIP を導入することもできます。
 2. コンパニオンの初回導入・更新後は、端末を**通常再起動**してください。適用済みのコンパニオンはソフトリブートにも対応します。
-3. カードに「有効」と表示されたら「**3倍レンズを常に使用しない**」をオンにし、Samsung カメラを開き直します。
+3. カードに「有効」と表示されたら「**3倍レンズを常に使用しない**」や「**マクロモード**」をオンにし、Samsung カメラを開き直します。
 
-Galaxy Camera Tools を開くと、導入済みのコンパニオンが同梱版より古い場合に自動更新します。コンパニオン v0.2.43 がすでに有効なら、アプリを v0.2.44 に更新する際にコンパニオンの再導入や端末の再起動は不要です。
+Galaxy Camera Tools を開くと、導入済みのコンパニオンが同梱版より古い場合に自動更新します。v0.2.45 のマクロモード（超広角固定・15x・レーザー AF）を使うにはコンパニオン **v0.2.45**（versionCode 6）への更新と通常再起動が必要です。
 
 ### 設定画面とテーマ
 
