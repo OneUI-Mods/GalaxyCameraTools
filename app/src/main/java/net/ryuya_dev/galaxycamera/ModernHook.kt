@@ -1,16 +1,19 @@
 package net.ryuya_dev.galaxycamera
 
 import android.util.Log
+import dev.ryuya.xposedkit.AutoDeoptSession
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import net.ryuya_dev.galaxycamera.compat.compatibleDeclaredMethod
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Executable
+import java.lang.reflect.Method
 import java.util.concurrent.locks.ReentrantReadWriteLock
 
-/** Project-local adapter for API 102's interceptor chain. */
+/** Xposed API 102 のインターセプターチェーンと最適化解除を管理する。 */
 object ModernHook {
     @Volatile private var module: XposedModule? = null
+    @Volatile private var deoptSession: AutoDeoptSession? = null
     private val calls = ReentrantReadWriteLock()
     @Volatile private var retired = false
 
@@ -28,6 +31,28 @@ object ModernHook {
     fun attach(value: XposedModule) {
         check(value.apiVersion >= XposedInterface.API_102) { "Xposed API 102 is required" }
         module = value
+    }
+
+    @Synchronized
+    internal fun beginDeoptSession(loader: ClassLoader, feature: String): AutoDeoptSession {
+        retireDeoptSession()
+        val activeModule = requireModule()
+        return AutoDeoptSession(
+            module = activeModule,
+            loader = loader,
+            moduleInfo = activeModule.moduleApplicationInfo,
+            moduleVersion = BuildConfig.VERSION_CODE,
+            feature = feature,
+            logTag = "GalaxyCameraTools",
+            onDiagnostic = { _, message -> log("AUTO_DEOPT $message") },
+            onError = { message, error -> log("AUTO_DEOPT_ERR $message: ${error.javaClass.simpleName}") },
+        ).also { deoptSession = it }
+    }
+
+    @Synchronized
+    internal fun retireDeoptSession() {
+        deoptSession?.retire()
+        deoptSession = null
     }
 
     @JvmStatic fun apiVersion(): Int = requireModule().apiVersion
@@ -91,6 +116,7 @@ object ModernHook {
                         }
                     }
                 }
+        if (executable is Method) deoptSession?.record(executable)
         return Handle { handle.unhook() }
     }
 
@@ -114,7 +140,10 @@ object ModernHook {
     }
 
     @JvmStatic
-    fun deoptimize(executable: Executable): Boolean = requireModule().deoptimize(executable)
+    fun deoptimize(executable: Executable): Boolean {
+        val session = deoptSession ?: return requireModule().deoptimize(executable)
+        return session.deoptimizeSync(listOf(executable)) > 0
+    }
 
     @JvmStatic
     fun log(message: String) {

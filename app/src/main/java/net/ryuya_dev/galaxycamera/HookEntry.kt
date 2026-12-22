@@ -81,6 +81,7 @@ class HookEntry : XposedModule() {
             }
             DexSymbols.cancelPendingPreparation()
             reconnectState = null
+            ModernHook.retireDeoptSession()
             true
         }
 
@@ -144,7 +145,24 @@ class HookEntry : XposedModule() {
                 current.ready()
                 return false
             }
-            if (name == ConfigProvider.SMART_CAPTURE) return SmartCaptureShutter17(current).install()
+            if (!CrashGuard.beginStartupAttempt(context)) {
+                current.report("BLOCKED: crash protection")
+                return false
+            }
+            val deoptSession = ModernHook.beginDeoptSession(loader, "camera_${context.packageName}")
+            current.onRetire { deoptSession.retire() }
+
+            fun finishInstallation(installed: Boolean): Boolean {
+                if (installed) deoptSession.scheduleCallGraph(context)
+                else ModernHook.retireDeoptSession()
+                // 非対応と判定して正常に終了した場合も、未完了の起動試行として残さない。
+                CrashGuard.markStartupHealthy(context)
+                return installed
+            }
+
+            if (name == ConfigProvider.SMART_CAPTURE) {
+                return finishInstallation(SmartCaptureShutter17(current).install())
+            }
             val shutterInstalled = shutter != null && runCatching {
                 CameraShutterSoundMenu.install(
                     loader = loader,
@@ -175,11 +193,12 @@ class HookEntry : XposedModule() {
                 name !in ConfigProvider.HOSTS.orEmpty() -> Camera2Unlock17(current).install()
                 else -> {
                     current.report("UNSUPPORTED: application version $version")
-                    return false
+                    return finishInstallation(false)
                 }
             }
-            return true
+            return finishInstallation(true)
         } catch (error: Throwable) {
+            ModernHook.retireDeoptSession()
             current.fail(error)
             throw error
         }

@@ -1,10 +1,14 @@
 package net.ryuya_dev.galaxycamera
 
+import dev.ryuya.xposedkit.CrashGuardPolicy
+import dev.ryuya.xposedkit.CrashGuardState
 import kotlin.jvm.JvmRecord
 import kotlin.jvm.JvmStatic
 
-/* Fixed two-minute windows: normal restarts never enter this ledger. */
+/** 通常の再起動を除外し、最初のクラッシュから固定の 2 分間で集計する。 */
 object CrashWindow {
+    private const val MAX_STRIKES = 3
+
     /** `ApplicationExitInfo.REASON_CRASH` の定数値。 */
     const val REASON_CRASH: Int = 4
 
@@ -37,14 +41,35 @@ object CrashWindow {
 
     @JvmStatic
     fun record(now: Long, started: Long, count: Int): CrashWindow.State? {
-        if (now < started || now - started >= 120000 || count <= 0) return CrashWindow.State(now, 1)
-        return CrashWindow.State(started, count + 1)
+        val current = CrashGuardState(
+            moduleVersion = 1,
+            scopeSignature = "window",
+            strikes = count.coerceAtLeast(0),
+            disabled = false,
+            lastAttemptAtMs = started,
+            windowStartAtMs = started,
+        )
+        fun advance(state: CrashGuardState) = CrashGuardPolicy.evaluateBegin(
+            current = state,
+            moduleVersion = state.moduleVersion,
+            scopeSignature = state.scopeSignature,
+            nowMs = now,
+            maxStrikes = MAX_STRIKES,
+            // 共通判定は上限を含むため、ちょうど 2 分で次の窓に切り替える。
+            strikeWindowMs = 119_999L,
+        )
+        val (allowed, next) = advance(current)
+        if (allowed) return State(next.windowStartAtMs, next.strikes)
+
+        // 上限到達後は共通判定が時間窓を調べずに止まるため、窓の継続だけを再判定する。
+        val (_, window) = advance(current.copy(strikes = 1))
+        return State(window.windowStartAtMs, if (window.strikes == 1) 1 else count + 1)
     }
 
     @JvmRecord
     data class State(val started: Long, val count: Int) {
         fun blocked(): Boolean {
-            return count >= 3
+            return count >= MAX_STRIKES
         }
 
         override fun toString(): String = "State[started=$started, count=$count]"

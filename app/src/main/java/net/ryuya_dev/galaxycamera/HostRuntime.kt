@@ -18,7 +18,7 @@ import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmField
 import kotlin.math.log
 
-/* One configuration reader per host, with no Binder work in per-frame callbacks. */
+/** ホストごとに設定の読み込みを集約し、フレームごとのコールバックでは Binder 通信を行わない。 */
 class HostRuntime(c: Context, l: ClassLoader) {
     @JvmField val context: Context
     @JvmField val loader: ClassLoader
@@ -95,8 +95,7 @@ class HostRuntime(c: Context, l: ClassLoader) {
             }
         }
         guard = CrashGuard(c)
-        // The first preview request can arrive before a background read completes.
-        // Read once before installing changes; visibility retries remain asynchronous.
+        // 最初のプレビュー要求に間に合うよう、初回だけ同期で読み込み、再試行は非同期で行う。
         load()
     }
 
@@ -112,7 +111,9 @@ class HostRuntime(c: Context, l: ClassLoader) {
             checkNotNull(b) { "Missing configuration" }
             DexSymbols.onProviderVisible(context)
             options = b
-            guard.reset(b.getString("reset", ""))
+            val resetToken = b.getString("reset", "")
+            guard.reset(resetToken)
+            CrashGuard.syncStartupResetEpoch(context, resetToken)
             available = true
             worker.removeCallbacks(retry)
             retries.succeeded()

@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Process
+import dev.ryuya.xposedkit.AppCrashGuard
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.concurrent.Executor
 import kotlin.jvm.Synchronized
 
@@ -43,7 +46,7 @@ class CrashGuard internal constructor(
     private var armedAt: Long = 0L
 
     constructor(context: Context) : this(
-        prefs = context.getSharedPreferences(preferencesName(Application.getProcessName()), Context.MODE_PRIVATE),
+        prefs = guardPreferences(context),
         persistenceExecutor = sharedIoExecutor,
         moduleVersion = BuildConfig.VERSION_CODE,
         hostVersion =
@@ -190,6 +193,39 @@ class CrashGuard internal constructor(
         internal fun preferencesName(processName: String): String =
             if (processName == CameraHostPolicy.RECORDER_PROCESS) "galaxycamera.guard.screenrecorder"
             else "galaxycamera.guard"
+
+        private fun guardPreferences(context: Context): SharedPreferences =
+            context.getSharedPreferences(preferencesName(Application.getProcessName()), Context.MODE_PRIVATE)
+
+        private fun savedResetToken(context: Context): String =
+            guardPreferences(context).getString(KEY_RESET, "").orEmpty()
+
+        internal fun startupGuardFileName(processName: String): String =
+            "galaxycamera.startup.${processName.replace(':', '_')}.properties"
+
+        // 起動中の試行は、介入後に終了理由を確認できたクラッシュとは別に管理する。
+        private val startupGuard by lazy {
+            AppCrashGuard(startupGuardFileName(Application.getProcessName()), "GalaxyCameraTools")
+        }
+
+        /** 未設定の世代を 0 とし、同じトークンからはプロセス再起動後も同じ正の世代を得る。 */
+        internal fun resetEpochFromToken(token: String): Long {
+            if (token.isEmpty()) return 0L
+            val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+            return (ByteBuffer.wrap(digest).long and Long.MAX_VALUE).coerceAtLeast(1L)
+        }
+
+        internal fun beginStartupAttempt(context: Context, resetToken: String = savedResetToken(context)): Boolean =
+            startupGuard.beginAttempt(context, BuildConfig.VERSION_CODE, resetEpoch = resetEpochFromToken(resetToken))
+
+        internal fun markStartupHealthy(context: Context, resetToken: String = savedResetToken(context)) {
+            startupGuard.markHealthy(context, BuildConfig.VERSION_CODE, resetEpoch = resetEpochFromToken(resetToken))
+        }
+
+        internal fun syncStartupResetEpoch(context: Context, resetToken: String) {
+            if (resetToken.isEmpty()) return
+            startupGuard.syncResetEpoch(context, BuildConfig.VERSION_CODE, resetEpoch = resetEpochFromToken(resetToken))
+        }
 
         private const val ARM_DEBOUNCE_MS: Long = 30_000L
         private const val KEY_MODULE_VERSION = "moduleVersion"
