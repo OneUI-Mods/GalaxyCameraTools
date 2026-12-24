@@ -16,7 +16,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmField
-import kotlin.math.log
 
 /** ホストごとに設定の読み込みを集約し、フレームごとのコールバックでは Binder 通信を行わない。 */
 class HostRuntime(c: Context, l: ClassLoader) {
@@ -38,6 +37,7 @@ class HostRuntime(c: Context, l: ClassLoader) {
     private val cleanup = ArrayList<() -> Unit>()
     private var observing: Boolean = false
     @Volatile private var retired = false
+    val isRetired: Boolean get() = retired
 
     fun onReloadReady(test: () -> Boolean) { readiness.add(test) }
     fun onRetire(action: () -> Unit) { cleanup.add(action) }

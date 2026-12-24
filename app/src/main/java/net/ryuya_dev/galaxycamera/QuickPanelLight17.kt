@@ -2,13 +2,48 @@ package net.ryuya_dev.galaxycamera
 
 import android.os.Bundle
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
-import io.github.libxposed.api.XposedInterface.Chain
 import java.lang.Boolean as JavaBoolean
 import java.lang.ref.WeakReference
 import kotlin.concurrent.Volatile
-import kotlin.math.log
 
-/* Keeps Samsung's tile and safety checks, routing only the camera-owned torch request. */
+/** タイル操作中だけ要求状態を共有し、再入時は外側の操作の状態を復元する。 */
+internal fun executeQuickPanelTileClick(
+    tileClick: ThreadLocal<Boolean?>,
+    requestedTileState: ThreadLocal<Boolean?>,
+    relayEnabled: Boolean,
+    cameraTorchEnabled: Boolean,
+    tileInstance: Any?,
+    onFailure: (Throwable) -> Unit,
+    proceed: () -> Any?,
+): Any? {
+    val previousClick = tileClick.get()
+    val previousRequested = requestedTileState.get()
+    try {
+        tileClick.set(true)
+        if (relayEnabled) {
+            try {
+                val target = checkNotNull(tileInstance)
+                val state = checkNotNull(Reflect.get(target, "mState"))
+                val valueField = checkNotNull(Reflect.field(state.javaClass, "value"))
+                valueField.setBoolean(state, cameraTorchEnabled)
+                requestedTileState.set(!cameraTorchEnabled)
+            } catch (error: Throwable) {
+                // 標準処理に戻す前に、外側の操作を含めて中継用の状態を隠す。
+                tileClick.remove()
+                requestedTileState.remove()
+                onFailure(error)
+            }
+        } else {
+            requestedTileState.remove()
+        }
+        return proceed()
+    } finally {
+        if (previousClick == null) tileClick.remove() else tileClick.set(previousClick)
+        if (previousRequested == null) requestedTileState.remove() else requestedTileState.set(previousRequested)
+    }
+}
+
+/** Samsung のタイルと安全確認を維持し、カメラが使用中のライト操作だけを中継する。 */
 class QuickPanelLight17(runtime: HostRuntime) {
     private val runtime: HostRuntime
     @Volatile private var cameraAvailable: Boolean = false
@@ -73,26 +108,16 @@ class QuickPanelLight17(runtime: HostRuntime) {
                 }
             },
         )
-        ModernHook.aroundMethod(
-            Reflect.method(tile, "handleClick", expandable)!!,
-            ModernHook.Around { chain: Chain? ->
-                tileClick.set(true)
-                if (relayEnabled()) {
-                    requestedTileState.set(!cameraTorchEnabled)
-                    val state = Reflect.get(chain!!.getThisObject(), "mState")
-                    Reflect.field(state!!.javaClass, "value")!!.setBoolean(
-                        state,
-                        cameraTorchEnabled,
-                    )
-                }
-                try {
-                    return@Around chain!!.proceed()
-                } finally {
-                    tileClick.remove()
-                    requestedTileState.remove()
-                }
-            },
-        )
+        ModernHook.aroundMethod(Reflect.method(tile, "handleClick", expandable)!!) { chain ->
+            executeQuickPanelTileClick(
+                tileClick = tileClick,
+                requestedTileState = requestedTileState,
+                relayEnabled = relayEnabled(),
+                cameraTorchEnabled = cameraTorchEnabled,
+                tileInstance = chain.thisObject,
+                onFailure = runtime::fail,
+            ) { chain.proceed() }
+        }
         ModernHook.findAndHookMethod(
             flashlight,
             "setFlashlight",
@@ -129,14 +154,12 @@ class QuickPanelLight17(runtime: HostRuntime) {
             Any::class.java,
             object : ModernHook.Callback() {
                 override fun beforeHookedMethod(call: ModernHook.Param) {
-                    // Reopening the panel delivers Samsung's cached CameraManager state.
-                    // Present the camera owner's acknowledgement instead of that stale OFF.
+                    // パネル再表示時は古いキャッシュの代わりにカメラから届いた状態を表示する。
                     if (relayEnabled()) call.args[1] = cameraTorchEnabled
                 }
             },
         )
-        // Brightness/blink controls own separate CameraManager requests and must not
-        // contend with Camera. The normal tile click and native controls return on exit.
+        // カメラと競合する明るさ・点滅の個別操作は中継中だけ無効にする。
         ModernHook.findAndHookMethod(
             tile,
             "isDetailAvailable",

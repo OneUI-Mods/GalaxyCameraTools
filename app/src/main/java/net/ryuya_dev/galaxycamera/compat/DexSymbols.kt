@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import dev.ryuya.xposedkit.CancelHandle
 import net.ryuya_dev.galaxycamera.BuildConfig
 import net.ryuya_dev.galaxycamera.ConfigurationRetries
 import net.ryuya_dev.galaxycamera.requestConfigurationAccess
@@ -14,7 +15,7 @@ import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.util.WeakHashMap
 
-/** Reflection uses cached, APK-scoped proof. No DexKit bridge or Binder call in a hook callback. */
+/** リフレクションは APK ごとの検証結果を参照し、フック内で DexKit や Binder を呼び出さない。 */
 object DexSymbols {
     private data class Group(
         val paths: List<String>,
@@ -53,6 +54,14 @@ object DexSymbols {
 
     private data class Snapshot(val epoch: Long, val groups: List<Group>)
 
+    private class PreparationWaiter(private val action: () -> Unit) {
+        @Volatile var cancelled = false
+
+        fun dispatch() {
+            if (!cancelled) action()
+        }
+    }
+
     @Volatile private var snapshot = Snapshot(0, emptyList())
     private var configured = false
     @Volatile private var prepared = false
@@ -60,7 +69,7 @@ object DexSymbols {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val retries = ConfigurationRetries()
     private var pendingRetry: Runnable? = null
-    private val waiting = mutableListOf<() -> Unit>()
+    private val waiting = mutableListOf<PreparationWaiter>()
     private var pendingObserver: Pair<Context, ContentObserver>? = null
 
     @Synchronized
@@ -71,22 +80,30 @@ object DexSymbols {
         }
     }
 
-    /** 未検証のホストではメインスレッドを止めずに解析結果を待つ。 */
-    fun whenPrepared(context: Context, requireProof: Boolean = false, action: () -> Unit) {
+    fun isPrepared(): Boolean = prepared
+
+    /** 検証が必要な場合はメインスレッドを止めずに解析結果を待つ。 */
+    fun whenPrepared(context: Context, requireProof: Boolean = false, action: () -> Unit): CancelHandle {
         configure(context)
-        if (context.packageName !in DexKitConfig.HOSTS) {
-            action()
-            return
-        }
-        synchronized(this) {
-            if (!prepared && (requireProof || !reviewedHost)) {
-                waiting += action
-                // 検証が終わるまで HostRuntime は作られないため、ここから可視性を要求する。
-                if (pendingObserver == null) requestAndRetry(context)
-                return
+        if (context.packageName in DexKitConfig.HOSTS) {
+            synchronized(this) {
+                if (!prepared && (requireProof || !reviewedHost)) {
+                    val waiter = PreparationWaiter(action)
+                    waiting += waiter
+                    // ホストの初期化前でもプロバイダへのアクセスを要求する。
+                    if (pendingObserver == null) requestAndRetry(context)
+                    return CancelHandle {
+                        synchronized(this) {
+                            // メインスレッドへの投稿後も未実行なら取り消せるようにする。
+                            waiter.cancelled = true
+                            waiting.remove(waiter)
+                        }
+                    }
+                }
             }
         }
         action()
+        return CancelHandle.NO_OP
     }
 
     @Synchronized
@@ -94,12 +111,11 @@ object DexSymbols {
         main.removeCallbacksAndMessages(null)
         pendingRetry = null
         detachObserver()
+        waiting.forEach { it.cancelled = true }
         waiting.clear()
     }
 
-    /**
-     * Used to lift an exact application-version gate only if its complete recorded contract holds.
-     */
+    /** 記録された契約をすべて満たす場合のみ、アプリのバージョン制限を解除する。 */
     fun provenTarget(loader: ClassLoader?): Boolean {
         if (!prepared) return false
         val data = group(loader)?.bindings?.filterKeys { it !in DexKitConfig.SHUTTER_MENU_BINDINGS } ?: return false
@@ -159,7 +175,7 @@ object DexSymbols {
                     else DexKitConfig.CLASSES_BY_TARGET[pkg].orEmpty().associate { "C:$it" to null }
                 initial += Group(listOf(info.sourceDir) + info.splitSourceDirs.orEmpty(), bindings)
             } catch (_: Exception) {
-                /* Optional package not installed. */
+                /* 任意の対象パッケージが未インストール。 */
             }
         }
         snapshot = Snapshot(snapshot.epoch + 1, initial)
@@ -216,7 +232,9 @@ object DexSymbols {
                     }
                     snapshot = Snapshot(snapshot.epoch + 1, groups)
                     prepared = true
-                    waiting.forEach { main.post(it) }
+                    pendingRetry?.let { main.removeCallbacks(it) }
+                    pendingRetry = null
+                    waiting.forEach { main.post(it::dispatch) }
                     waiting.clear()
                     true
                 }
@@ -257,7 +275,7 @@ object DexSymbols {
         }
         val text = loader.toString()
         val matches = current.groups.filter { it.paths.any { path -> text.contains(path) } }
-        // Never use a similarly named class from another plugin or an ambiguous loader.
+        // 別プラグインの同名クラスや特定できないローダーは使用しない。
         val found =
             if (matches.size > 1) Group(emptyList(), emptyMap(), true) else matches.singleOrNull()
         synchronized(owners) { owners[loader] = current.epoch to found }
@@ -294,8 +312,8 @@ object DexSymbols {
                     source.bindings[key]
                         ?: throw ClassNotFoundException("Unproven updated class: $name")
                 val resolved = Class.forName(actual, false, loader)
-                // A renamed plugin class can collide with a parent-loader class from another APK.
-                // Identity mappings retain Java's normal delegation for shared dependencies.
+                // 改名後のクラスは親ローダーにある別 APK のクラスと衝突し得る。
+                // 名前が変わらない共有依存クラスでは通常の親ローダーへの委譲を維持する。
                 if (actual != name && group(resolved.classLoader) !== source) {
                     throw ClassNotFoundException("Updated class belongs to another APK: $name")
                 }
@@ -405,7 +423,7 @@ object DexSymbols {
         return owner.getField(name)
     }
 
-    /** Retain the caller's original overload/boxing resolver after translating a proved name. */
+    /** 検証済みの名前に変換した後のオーバーロードとボックス化の解決は呼び出し側に任せる。 */
     fun invocationName(owner: Class<*>, name: String, parameterCount: Int): String {
         var current: Class<*>? = owner
         while (current != null) {

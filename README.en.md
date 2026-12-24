@@ -4,7 +4,7 @@
 
 Galaxy Camera Tools is an experimental Vector module that extends Samsung Camera, Samsung Capture, Camera Assistant, and Expert RAW. You can switch each feature on or off independently. Settings stay in sync between the Galaxy Camera Tools app and Camera Assistant.
 
-The app version is **v0.2.45** (versionCode 54). Signed release APKs are available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
+The app version is **v0.2.47** (versionCode 56). Signed release APKs are available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
 
 ## Requirements
 

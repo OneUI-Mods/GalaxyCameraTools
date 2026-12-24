@@ -3,6 +3,7 @@ package net.ryuya_dev.galaxycamera
 import android.content.ContentResolver
 import android.content.Context
 import android.provider.Settings
+import dev.ryuya.xposedkit.HookTransaction
 import net.ryuya_dev.galaxycamera.compat.DexKitConfig
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.lang.reflect.Method
@@ -38,9 +39,12 @@ internal object CameraShutterSoundMenu {
             listOf("IS_COUNTRY_JAPAN", "IS_COUNTRY_KOREA").map { enumValue(menu.javaClass, it) }
         } else emptyList()
         val withinAudioResume = ThreadLocal<Boolean>()
-        val handles = mutableListOf<ModernHook.Handle>()
+        val transaction = HookTransaction()
+        fun hook(method: Method, around: ModernHook.Around) {
+            transaction.addCleanup(ModernHook.aroundMethod(method, around)::unhook)
+        }
         try {
-            handles += ModernHook.aroundMethod(getter) { chain ->
+            hook(getter) { chain ->
                 val flag = chain.args.singleOrNull()
                 when {
                     flag === menu && enabled() -> {
@@ -52,7 +56,7 @@ internal object CameraShutterSoundMenu {
                 }
             }
             if (forceCheck != null) {
-                handles += ModernHook.aroundMethod(forceCheck) { chain ->
+                hook(forceCheck) { chain ->
                     if (enabled()) {
                         onArm()
                         false
@@ -65,13 +69,13 @@ internal object CameraShutterSoundMenu {
                     "getInt", ContentResolver::class.java, String::class.java, Int::class.javaPrimitiveType,
                 )
                 check(read.returnType == Int::class.javaPrimitiveType && Modifier.isStatic(read.modifiers))
-                handles += ModernHook.aroundMethod(read) { chain ->
+                hook(read) { chain ->
                     if (withinAudioResume.get() == true && chain.args[1] == DexKitConfig.FORCED_SHUTTER_SETTING) {
                         0
                     } else chain.proceed()
                 }
-                handles += ModernHook.aroundMethod(resume) { chain ->
-                    if (!enabled()) return@aroundMethod chain.proceed()
+                hook(resume) { chain ->
+                    if (!enabled()) return@hook chain.proceed()
                     onArm()
                     val previous = withinAudioResume.get()
                     withinAudioResume.set(true)
@@ -83,8 +87,9 @@ internal object CameraShutterSoundMenu {
                 }
                 ModernHook.deoptimize(resume)
             }
+            transaction.commit()
         } catch (failure: Throwable) {
-            handles.asReversed().forEach { runCatching(it::unhook) }
+            transaction.rollback()
             throw failure
         }
         ModernHook.log("SHUTTER_SOUND_MENU_READY forcedOverride=" + (forceCheck != null || resume != null))

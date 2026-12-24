@@ -6,6 +6,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import dev.ryuya.xposedkit.CancelHandle
+import dev.ryuya.xposedkit.PendingOldHooks
+import dev.ryuya.xposedkit.ProcessGuards
 import net.ryuya_dev.galaxycamera.compat.DexKitConfig
 import net.ryuya_dev.galaxycamera.compat.DexRuntimeCache
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
@@ -15,9 +18,13 @@ import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
 import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HookEntry : XposedModule() {
     private val firstUnlock = FirstUnlockGate()
+    private val pendingOldHooks = PendingOldHooks { error ->
+        ModernHook.log("Old hook cleanup failed: ${error.javaClass.simpleName}")
+    }
     private val main = Handler(Looper.getMainLooper())
     private var process: String? = null
     private var runtime: HostRuntime? = null
@@ -33,7 +40,8 @@ class HookEntry : XposedModule() {
     override fun onPackageReady(p: PackageReadyParam) {
         val name = p.packageName
         if (!p.isFirstPackage) return
-        if (!CameraHostPolicy.allowsProcess(name, process) ||
+        if (!ProcessGuards.isEligibleAppProcess(packageName = name, processName = process, isFirstPackage = true) ||
+            !CameraHostPolicy.allowsProcess(name, process) ||
             !CameraHostPolicy.allowsPackageOnSdk(Build.VERSION.SDK_INT, name)
         ) {
             // 対象外の補助プロセス（:screenshot等）や非対応構成はデタッチし、ホットリロード拒否によるDEXリークを防ぐ。
@@ -79,6 +87,8 @@ class HookEntry : XposedModule() {
                 current.finishRetirement()
                 runtime = null
             }
+            firstUnlock.cancel()
+            pendingOldHooks.unhookAll()
             DexSymbols.cancelPendingPreparation()
             reconnectState = null
             ModernHook.retireDeoptSession()
@@ -86,37 +96,44 @@ class HookEntry : XposedModule() {
         }
 
     override fun onHotReloaded(param: HotReloadedParam) {
-        val state = requireNotNull(param.savedInstanceState as? Array<*>)
-        val context = requireNotNull(state.getOrNull(0) as? Context)
-        val loader = requireNotNull(state.getOrNull(1) as? ClassLoader)
-        check(CameraHostPolicy.allowsProcess(context.packageName, param.processName))
-        onModuleLoaded(param)
-        reconnectState = state
-        check(MainThreadReload.run(main) {
-            try {
-                DexSymbols.whenPrepared(context, requireProof = true) {
-                    if (reconnectState !== state) return@whenPrepared
-                    try {
-                        if (install(context, loader)) {
-                            ModernHook.log(
-                                "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
-                                    "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
-                            )
-                        } else {
-                            ModernHook.log("Camera hot reload stopped: host contract is unavailable")
-                        }
-                    } catch (error: Throwable) {
-                        ModernHook.log("Camera hot reload could not install host features: $error")
-                    } finally {
-                        reconnectState = null
+        pendingOldHooks.track(param.oldHookHandles)
+        try {
+            val state = requireNotNull(param.savedInstanceState as? Array<*>)
+            val context = requireNotNull(state.getOrNull(0) as? Context)
+            val loader = requireNotNull(state.getOrNull(1) as? ClassLoader)
+            check(CameraHostPolicy.allowsProcess(context.packageName, param.processName))
+            onModuleLoaded(param)
+            reconnectState = state
+
+            fun reconnect() {
+                if (reconnectState !== state) return
+                try {
+                    if (install(context, loader)) {
+                        ModernHook.log(
+                            "ONEUI_MODS_HOT_RELOAD package=${BuildConfig.APPLICATION_ID} " +
+                                "version=${BuildConfig.VERSION_CODE} pid=${Process.myPid()}",
+                        )
+                    } else {
+                        ModernHook.log("Camera hot reload stopped: host contract is unavailable")
                     }
+                } catch (error: Throwable) {
+                    ModernHook.log("Camera hot reload could not install host features: $error")
+                } finally {
+                    reconnectState = null
                 }
-            } finally {
-                // 旧ランタイムは停止済みなので、新しい解析中に古いフックを保持しない。
-                param.oldHookHandles.forEach { it.unhook() }
             }
-            true
-        }) { "Camera host main thread was unavailable" }
+
+            check(MainThreadReload.run(main) {
+                // 解析待ちになっても旧世代のフックはこの場で解除する。
+                pendingOldHooks.unhookAfter {
+                    DexSymbols.whenPrepared(context, requireProof = true, action = ::reconnect)
+                    true
+                }
+            }) { "Camera host main thread was unavailable" }
+        } finally {
+            // メインスレッドで処理を開始できなかった場合も解除する。
+            pendingOldHooks.unhookAll()
+        }
     }
 
     private fun install(context: Context, loader: ClassLoader): Boolean {
@@ -127,6 +144,8 @@ class HookEntry : XposedModule() {
             val name = context.packageName
             val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
+            // 検索直後に準備が完了する場合を見落とさないよう、検索前の状態を使う。
+            val shutterPreparedBeforeLookup = DexSymbols.isPrepared()
             val shutter = if (name == ConfigProvider.CAMERA) DexSymbols.shutterMenu(loader) else null
             val supported =
                 CameraHostPolicy.isSupportedConfiguration(
@@ -152,9 +171,42 @@ class HookEntry : XposedModule() {
             val deoptSession = ModernHook.beginDeoptSession(loader, "camera_${context.packageName}")
             current.onRetire { deoptSession.retire() }
 
+            fun installShutterMenu(binding: DexSymbols.ShutterMenu): Boolean =
+                runCatching {
+                    CameraShutterSoundMenu.install(
+                        loader = loader,
+                        binding = binding,
+                        enabled = { current.enabled(ConfigProvider.SHUTTER_MENU) },
+                        onArm = { current.guard.arm() },
+                    )
+                }.onFailure {
+                    ModernHook.log("Shutter sound setting unavailable: " + it.javaClass.simpleName)
+                }.isSuccess
+
+            val shutterInstalled = shutter != null && installShutterMenu(shutter)
+
             fun finishInstallation(installed: Boolean): Boolean {
-                if (installed) deoptSession.scheduleCallGraph(context)
-                else ModernHook.retireDeoptSession()
+                if (installed) {
+                    if (name == ConfigProvider.CAMERA && !shutterInstalled && !shutterPreparedBeforeLookup) {
+                        // 登録中に同期実行された場合は、直後の初回解析にまとめる。
+                        var runningSync = true
+                        val deferredShutter = DeferredShutterMenu.schedule(
+                            register = { onReady ->
+                                DexSymbols.whenPrepared(context, requireProof = true, action = onReady)
+                            },
+                            isActive = { runtime === current && !current.isRetired && !ModernHook.isRetired },
+                            resolve = { DexSymbols.shutterMenu(loader) },
+                            install = { binding ->
+                                if (installShutterMenu(binding) && !runningSync) deoptSession.scheduleCallGraph(context)
+                            },
+                        )
+                        runningSync = false
+                        current.onRetire { deferredShutter.cancel() }
+                    }
+                    deoptSession.scheduleCallGraph(context)
+                } else {
+                    ModernHook.retireDeoptSession()
+                }
                 // 非対応と判定して正常に終了した場合も、未完了の起動試行として残さない。
                 CrashGuard.markStartupHealthy(context)
                 return installed
@@ -163,14 +215,6 @@ class HookEntry : XposedModule() {
             if (name == ConfigProvider.SMART_CAPTURE) {
                 return finishInstallation(SmartCaptureShutter17(current).install())
             }
-            val shutterInstalled = shutter != null && runCatching {
-                CameraShutterSoundMenu.install(
-                    loader = loader,
-                    binding = shutter,
-                    enabled = { current.enabled(ConfigProvider.SHUTTER_MENU) },
-                    onArm = { current.guard.arm() },
-                )
-            }.onFailure { ModernHook.log("Shutter sound setting unavailable: " + it.javaClass.simpleName) }.isSuccess
             val version = context.packageManager.getPackageInfo(name, 0).versionName
             when {
                 Build.VERSION.SDK_INT == 37 && name == ConfigProvider.CAMERA &&
@@ -206,6 +250,27 @@ class HookEntry : XposedModule() {
 
     /** メーカー名・ビルド番号縛りは廃止し、Android 16+ で対象パッケージ・クラス契約の一致により判定する。 */
     private fun reviewedFirmware(): Boolean = CameraHostPolicy.isReviewedSdk(Build.VERSION.SDK_INT)
+}
+
+/** 準備完了通知が重複しても、有効な世代にだけ一度登録する。 */
+internal object DeferredShutterMenu {
+    fun <T> schedule(
+        register: (onReady: () -> Unit) -> CancelHandle,
+        isActive: () -> Boolean,
+        resolve: () -> T?,
+        install: (T) -> Unit,
+    ): CancelHandle {
+        val finished = AtomicBoolean(false)
+        val pending = register onReady@{
+            if (finished.get() || !isActive()) return@onReady
+            val binding = resolve() ?: return@onReady
+            if (finished.compareAndSet(false, true)) install(binding)
+        }
+        return CancelHandle {
+            finished.set(true)
+            pending.cancel()
+        }
+    }
 }
 
 /**

@@ -2,28 +2,34 @@ package net.ryuya_dev.galaxycamera
 
 import android.util.Log
 import dev.ryuya.xposedkit.AutoDeoptSession
+import dev.ryuya.xposedkit.HookTransaction
+import dev.ryuya.xposedkit.HotReloadGate
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import net.ryuya_dev.galaxycamera.compat.compatibleDeclaredMethod
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
-import java.util.concurrent.locks.ReentrantReadWriteLock
 
 /** Xposed API 102 のインターセプターチェーンと最適化解除を管理する。 */
 object ModernHook {
     @Volatile private var module: XposedModule? = null
     @Volatile private var deoptSession: AutoDeoptSession? = null
-    private val calls = ReentrantReadWriteLock()
-    @Volatile private var retired = false
+    private val hotReloadGate = HotReloadGate { error ->
+        log("Hot reload cleanup failed: ${error.javaClass.simpleName}")
+    }
+    val isRetired: Boolean get() = hotReloadGate.isRetired
+
+    private object RetireDeclined : RuntimeException(null, null, false, false)
 
     fun tryRetire(retire: () -> Boolean): Boolean {
-        val lock = calls.writeLock()
-        if (!lock.tryLock()) return false
         return try {
-            retire().also { if (it) retired = true }
-        } finally {
-            lock.unlock()
+            hotReloadGate.tryRetire {
+                // 保存処理が正常に戻ると退避が確定するため、拒否時だけ専用の例外で中断する。
+                if (!retire()) throw RetireDeclined
+            }
+        } catch (_: RetireDeclined) {
+            false
         }
     }
 
@@ -31,6 +37,7 @@ object ModernHook {
     fun attach(value: XposedModule) {
         check(value.apiVersion >= XposedInterface.API_102) { "Xposed API 102 is required" }
         module = value
+        hotReloadGate.track()
     }
 
     @Synchronized
@@ -104,33 +111,23 @@ object ModernHook {
             requireModule()
                 .hook(executable)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    if (retired) chain.proceed()
-                    else {
-                        val lock = calls.readLock()
-                        lock.lock()
-                        try {
-                            if (retired) chain.proceed() else around.run(chain)
-                        } finally {
-                            lock.unlock()
-                        }
-                    }
-                }
+                .intercept { chain -> hotReloadGate.invoke(chain) { around.run(chain) } }
         if (executable is Method) deoptSession?.record(executable)
         return Handle { handle.unhook() }
     }
 
     @JvmStatic
     fun hookAllConstructors(owner: Class<*>, callback: Callback): List<Handle> {
-        val installed = mutableListOf<Handle>()
+        val transaction = HookTransaction()
         try {
-            for (constructor in owner.declaredConstructors) {
+            val installed = owner.declaredConstructors.map { constructor ->
                 constructor.isAccessible = true
-                installed += hookMethod(constructor, callback)
+                hookMethod(constructor, callback).also { transaction.addCleanup(it::unhook) }
             }
+            transaction.commit()
             return installed
         } catch (error: Throwable) {
-            installed.forEach { it.unhook() }
+            transaction.rollback()
             when (error) {
                 is RuntimeException -> throw error
                 is Error -> throw error
