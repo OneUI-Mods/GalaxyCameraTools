@@ -8,8 +8,6 @@ import android.os.Bundle
 import android.os.Looper
 import android.os.Process
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import net.ryuya_dev.galaxycamera.BackgroundExecutors
@@ -26,10 +24,19 @@ object DexRuntimeCache {
     @Volatile private var hostContext: Context? = null
     @Volatile private var moduleInfo: ApplicationInfo? = null
     @Volatile private var nativeLoaded = false
-    private val memoryCache = ConcurrentHashMap<String, GenerationStore.Result>()
-    private val inFlight = ConcurrentHashMap.newKeySet<String>()
-    private val scanWorker: Executor by lazy {
-        BackgroundExecutors.serial("DexRuntimeScan", daemon = true)
+    private val scanWorker = BackgroundExecutors.serial("DexRuntimeScan", daemon = true)
+    private val resolver = CameraDexResolvers.OffMainResolver<GenerationStore.Result>(scanWorker) {
+        Looper.myLooper() === Looper.getMainLooper()
+    }
+
+    /** ネイティブ解析中はホスト側の入れ替えを見送る。 */
+    internal fun canRetire(): Boolean = resolver.canRetire()
+
+    internal fun retire() {
+        resolver.retire()
+        scanWorker.shutdownNow()
+        hostContext = null
+        moduleInfo = null
     }
 
     /** モジュールの [ApplicationInfo] を登録する。 */
@@ -97,109 +104,72 @@ object DexRuntimeCache {
         rule: String,
         block: (DexKitBridge) -> Map<String, String?>,
     ): Map<String, String?>? {
-        val cacheKey = "$apk|$rule"
-        memoryCache[cacheKey]?.let { cached ->
-            return if (cached.state == "ready") cached.bindings else null
-        }
         val context = hostContext ?: return null
-        val uri = Uri.parse("content://${DexKitConfig.MODULE_ID}.dexkit/ready")
-        val request =
-            Bundle().apply {
-                putString("apk", apk)
-                putString("rule", rule)
-            }
-        val peeked =
-            runCatching {
-                callUnstable(context, uri, "feature_peek", context.packageName, request)
-            }.getOrNull()
-        val existingBytes = peeked?.getByteArray("snapshot")
-        if (existingBytes != null) {
-            val decoded = GenerationStore.decode(existingBytes)
-            memoryCache[cacheKey] = decoded
-            return if (decoded.state == "ready") decoded.bindings else null
-        }
-        val onMainThread =
-            runCatching { Looper.myLooper() == Looper.getMainLooper() }.getOrDefault(false)
-        if (onMainThread) {
-            // メインスレッド上の初回キャッシュミスでは同期スキャンを行わずバックグラウンドへ逃がす。
-            if (inFlight.add(cacheKey)) {
-                scanWorker.execute {
-                    try {
-                        runCatching { query(apk, rule, block) }
-                    } finally {
-                        inFlight.remove(cacheKey)
-                    }
-                }
-            }
-            return null
-        }
-        return runCatching { query(apk, rule, block) }.getOrNull()
+        val result = resolver.resolve(
+            key = "$apk|$rule",
+            peekCached = {
+                runCatching {
+                    val response = callUnstable(context, uri, "feature_peek", context.packageName, request(apk, rule))
+                    response?.getByteArray("snapshot")?.let(GenerationStore::decodeOrCorrupt)
+                }.getOrNull()
+            },
+            scanAndStore = {
+                runCatching { query(context, apk, rule, block) }.getOrNull()
+            },
+        )
+        return result?.takeIf { it.state == "ready" }?.bindings
     }
 
-    /** キャッシュを参照し、未解決時は現在のスレッドで [block] を実行して結果を永続化する。 */
-    fun query(
+    private val uri by lazy { Uri.parse("content://${DexKitConfig.MODULE_ID}.dexkit/ready") }
+
+    private fun request(apk: String, rule: String) = Bundle().apply {
+        putString("apk", apk)
+        putString("rule", rule)
+    }
+
+    /** 取得したクレームは保存完了時にだけ消費し、失敗したときは必ず解放を試みる。 */
+    private fun query(
+        context: Context,
         apk: String,
         rule: String,
         block: (DexKitBridge) -> Map<String, String?>,
-    ): Map<String, String?> {
-        val cacheKey = "$apk|$rule"
-        memoryCache[cacheKey]?.let { cached ->
-            check(cached.state == "ready") { "Discovery unavailable for this version: ${cached.state}" }
-            return cached.bindings
-        }
-        val context = checkNotNull(hostContext) { "Discovery cache not configured" }
-        val uri = Uri.parse("content://${DexKitConfig.MODULE_ID}.dexkit/ready")
-        val request =
-            Bundle().apply {
-                putString("apk", apk)
-                putString("rule", rule)
-            }
+    ): GenerationStore.Result? {
+        val request = request(apk, rule)
         val start =
             checkNotNull(
                 callUnstable(context, uri, "feature_begin", context.packageName, request)
             )
         val token = start.getString("token")
-        val result =
-            if (token == null) {
-                GenerationStore.decode(checkNotNull(start.getByteArray("snapshot")))
-            } else {
-                val explored =
-                    try {
-                        loadNative()
-                        DexKitBridge.create(apk).use { bridge ->
-                            bridge.setThreadNum(2)
-                            GenerationStore.Result("ready", block(bridge))
-                        }
-                    } catch (_: Exception) {
-                        GenerationStore.Result("failed")
-                    } catch (_: LinkageError) {
-                        // 一時的なネイティブロード失敗は永久固定せず、クレームを解放して回復可能にする。
-                        request.putString("token", token)
-                        runCatching {
-                            callUnstable(context, uri, "feature_release", context.packageName, request)
-                        }
-                        throw IllegalStateException("Discovery unavailable for this version: native-unavailable")
-                    }
-                val bytes = GenerationStore.encode(explored)
-                check(bytes.size <= 512 * 1024) { "Feature result too large" }
-                request.putString("token", token)
-                request.putByteArray("snapshot", bytes)
-                val saved =
-                    callUnstable(
-                        context,
-                        uri,
-                        "feature_finish",
-                        context.packageName,
-                        request,
-                    )
-                check(saved?.getBoolean("saved") == true) { "Discovery claim changed" }
-                explored
-            }
-        if (result.state == "ready" || result.state == "failed") {
-            memoryCache[cacheKey] = result
+        if (token == null) {
+            val cached = GenerationStore.decodeOrCorrupt(start.getByteArray("snapshot") ?: return null)
+            return cached.takeIf { it.state == "ready" || it.state == "failed" || it.state == "corrupt" }
         }
-        check(result.state == "ready") { "Discovery unavailable for this version: ${result.state}" }
-        return result.bindings
+        request.putString("token", token)
+        var committed = false
+        try {
+            val explored = try {
+                loadNative()
+                DexKitBridge.create(apk).use { bridge ->
+                    bridge.setThreadNum(2)
+                    GenerationStore.Result("ready", block(bridge))
+                }
+            } catch (_: Exception) {
+                GenerationStore.Result("failed")
+            } catch (_: LinkageError) {
+                return null
+            }
+            val bytes = GenerationStore.encode(explored)
+            check(bytes.size <= 512 * 1024) { "Feature result too large" }
+            request.putByteArray("snapshot", bytes)
+            val saved = callUnstable(context, uri, "feature_finish", context.packageName, request)
+            committed = saved?.getBoolean("saved") == true
+            return explored.takeIf { committed }
+        } finally {
+            if (!committed) runCatching {
+                request.remove("snapshot")
+                callUnstable(context, uri, "feature_release", context.packageName, request)
+            }
+        }
     }
 
     fun list(values: Map<String, String?>, key: String): List<String> =

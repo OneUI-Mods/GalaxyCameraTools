@@ -163,4 +163,29 @@ class CameraDexResolversTest {
         assertTrue(key.contains("|1700000001234|/system/camera.apk:500:900"))
         assertEquals(9, key.split("|").size)
     }
+
+    @Test
+    fun retirementCancelsQueuedScansAndRejectsLateRequests() {
+        val tasks = ArrayDeque<Runnable>()
+        val resolver = CameraDexResolvers.OffMainResolver<String>(Executor { tasks.add(it) }) { true }
+        assertTrue(resolver.canRetire())
+        assertNull(resolver.resolve("camera", { null }) { error("退役後の探索") })
+        assertFalse(resolver.canRetire())
+        assertNull(resolver.resolve("camera", { error("探索中の重複照会") }) { error("重複実行") })
+        resolver.retire()
+        tasks.single().run()
+        assertNull(resolver.resolve("camera", { error("退役後の照会") }) { error("退役後の実行") })
+        assertTrue(resolver.canRetire())
+    }
+
+    @Test
+    fun corruptFeatureIsTerminalWhileIndependentScanCompletes() {
+        val resolver = CameraDexResolvers.OffMainResolver<GenerationStore.Result>(Executor { it.run() }) { false }
+        val corrupt = GenerationStore.decodeOrCorrupt(byteArrayOf(0))
+        assertEquals(corrupt, resolver.resolve("preview", { corrupt }) { error("再探索") })
+        assertEquals(corrupt, resolver.resolve("preview", { error("再照会") }) { error("再探索") })
+        val ready = GenerationStore.Result("ready", mapOf("macro" to "found"))
+        assertEquals(ready, resolver.resolve("macro", { null }) { ready })
+        assertTrue(resolver.canRetire())
+    }
 }

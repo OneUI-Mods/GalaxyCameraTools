@@ -48,13 +48,17 @@ class QuickPanelLight17(runtime: HostRuntime) {
     private val runtime: HostRuntime
     @Volatile private var cameraAvailable: Boolean = false
     @Volatile private var cameraTorchEnabled: Boolean = false
-    private var controller: WeakReference<Any?> = WeakReference<Any?>(null)
+    @Volatile private var controller: WeakReference<Any?> = WeakReference<Any?>(null)
     private val tileClick: ThreadLocal<Boolean?> = ThreadLocal<Boolean?>()
     private val requestedTileState: ThreadLocal<Boolean?> = ThreadLocal<Boolean?>()
     private val refreshLease: Runnable = Runnable { this.readCameraState() }
 
     init {
         this.runtime = runtime
+    }
+
+    private fun rememberController(instance: Any?) {
+        if (instance != null && controller.get() !== instance) controller = WeakReference(instance)
     }
 
     @Throws(Exception::class)
@@ -74,7 +78,7 @@ class QuickPanelLight17(runtime: HostRuntime) {
             flashlight,
             object : ModernHook.Callback() {
                 override fun afterHookedMethod(call: ModernHook.Param) {
-                    if (!call.hasThrowable()) controller = WeakReference<Any?>(call.thisObject)
+                    if (!call.hasThrowable()) rememberController(call.thisObject)
                 }
             },
         )
@@ -83,6 +87,7 @@ class QuickPanelLight17(runtime: HostRuntime) {
             "isAvailable",
             object : ModernHook.Callback() {
                 override fun afterHookedMethod(call: ModernHook.Param) {
+                    rememberController(call.thisObject)
                     if (call.hasThrowable() || !relayEnabled()) return
                     try {
                         val samsung = Reflect.get(call.thisObject!!, "mSecFlashlightController")
@@ -104,6 +109,7 @@ class QuickPanelLight17(runtime: HostRuntime) {
             "isEnabled",
             object : ModernHook.Callback() {
                 override fun afterHookedMethod(call: ModernHook.Param) {
+                    rememberController(call.thisObject)
                     if (!call.hasThrowable() && relayEnabled()) call.setResult(cameraTorchEnabled)
                 }
             },
@@ -124,6 +130,7 @@ class QuickPanelLight17(runtime: HostRuntime) {
             Boolean::class.javaPrimitiveType,
             object : ModernHook.Callback() {
                 override fun beforeHookedMethod(call: ModernHook.Param) {
+                    rememberController(call.thisObject)
                     val enable: Boolean =
                         (if (requestedTileState.get() != null) requestedTileState.get()
                         else call.args[0] as Boolean)!!

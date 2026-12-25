@@ -17,7 +17,7 @@ import kotlin.math.log
 import kotlin.math.max
 import kotlin.math.min
 
-/* Holds the measured lens position for a flash photo, without changing saved focus settings. */
+/** 保存済みのピント設定を変えずに、フラッシュ撮影中のレンズ位置を維持する。 */
 class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
     private val runtime: HostRuntime
     private val camera: CameraHooks17
@@ -77,8 +77,7 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
     }
 
     @Throws(Exception::class)
-    fun install() {
-        runtime.onReloadReady { hold == null }
+    fun install(publicSetting: Method) {
         val loader = runtime.loader
         val makerClass =
             DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, loader)
@@ -89,13 +88,7 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                 loader,
             )
         val engineClass = DexSymbols.findClass("p8.e0", false, loader)
-        setPublicSetting =
-            Reflect.method(
-                makerClass,
-                "setPublicSetting",
-                android.hardware.camera2.CaptureRequest.Key::class.java,
-                Any::class.java,
-            )
+        setPublicSetting = publicSetting
         applySettings = Reflect.method(makerClass, "applySettings")
         nativeLensPosition =
             Reflect.get(
@@ -106,21 +99,6 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                 ),
                 "E0",
             ) as android.hardware.camera2.CaptureRequest.Key<Int?>?
-        ModernHook.hookMethod(
-            setPublicSetting!!,
-            object : ModernHook.Callback() {
-                override fun beforeHookedMethod(call: ModernHook.Param) {
-                    val current: FlashFocus17.FocusHold? = hold
-                    if (current == null || current.maker !== call.thisObject) return
-                    if (CaptureRequest.CONTROL_AF_MODE == call.args[0])
-                        call.args[1] = CaptureRequest.CONTROL_AF_MODE_OFF
-                    else if (CaptureRequest.LENS_FOCUS_DISTANCE == call.args[0])
-                        call.args[1] = current.lockedDistance
-                    else if (nativeLensPosition == call.args[0])
-                        call.args[1] = current.lockedLensPosition
-                }
-            },
-        )
         val previewCallbackClass =
             DexSymbols.findClass(
                 CameraDexResolvers.resolvePreviewCallback()?.callbackClass
@@ -129,13 +107,6 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                 loader,
             )
         callbackMaker = Reflect.field(previewCallbackClass, "this$0")
-        // Ten metadata samples per second keep the sample fresher than the 350 ms flash limit.
-        // No images or camera content leave this process.
-        camera.onPreviewResult(
-            BiConsumer { callback: Any?, result: TotalCaptureResult ->
-                this.sampleFocus(callback, result)
-            }
-        )
         ModernHook.findAndHookMethod(
             DexSymbols.findClass("p8.p", false, loader),
             "J",
@@ -251,8 +222,7 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                 }
             },
         )
-        // Samsung's native pre-capture sequence then waits for AE only, not an AF scan
-        // that cannot finish with AF disabled. Exposure metering and flash timing remain native.
+        // AF 固定中は純正の露出測定と発光タイミングを維持し、AE の完了だけを待つ。
         ModernHook.findAndHookMethod(
             engineClass,
             "U",
@@ -295,11 +265,28 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                 }
             },
         )
+        runtime.onReloadReady { hold == null }
+        // 350 ミリ秒以内の測定値を使うため、毎秒 10 回だけメタデータを読む。
+        camera.onPreviewResult(
+            BiConsumer { callback: Any?, result: TotalCaptureResult ->
+                this.sampleFocus(callback, result)
+            }
+        )
         runtime.onChanged(
             Runnable {
                 if (!runtime.enabled(ConfigProvider.FOCUS)) release("disabled")
             }
         )
+    }
+
+    internal fun overrideSetting(call: ModernHook.Param) {
+        val current = hold ?: return
+        if (current.maker !== call.thisObject) return
+        when (call.args[0]) {
+            CaptureRequest.CONTROL_AF_MODE -> call.args[1] = CaptureRequest.CONTROL_AF_MODE_OFF
+            CaptureRequest.LENS_FOCUS_DISTANCE -> call.args[1] = current.lockedDistance
+            nativeLensPosition -> call.args[1] = current.lockedLensPosition
+        }
     }
 
     private fun sampleFocus(callback: Any?, result: TotalCaptureResult) {
@@ -342,7 +329,7 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
     }
 
     private fun measuredLensPosition(result: TotalCaptureResult): Int? {
-        // This is the same position source used by Samsung's LensInfoCallback.
+        // 純正の LensInfoCallback と同じ位置情報を使う。
         val lensInfo = result.get<IntArray?>(nativeLensInfo)
         if (lensInfo != null && lensInfo.size > 3) return lensInfo[3]
         return result.get<Int?>(nativeLensPositionResult)
@@ -388,7 +375,7 @@ class FlashFocus17(runtime: HostRuntime, hooks: CameraHooks17) {
                     maximumHeldPosition)
             )
         } catch (error: ReflectiveOperationException) {
-            // A disconnect already released this maker; never reopen a camera to restore it.
+            // 切断済みのカメラを設定復元のために開き直さない。
             ModernHook.log(
                 "Flash focus restore after disconnect: " + error.javaClass.getSimpleName()
             )

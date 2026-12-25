@@ -8,6 +8,10 @@ import kotlin.jvm.JvmStatic
 /** 通常の再起動を除外し、最初のクラッシュから固定の 2 分間で集計する。 */
 object CrashWindow {
     private const val MAX_STRIKES = 3
+    private const val WINDOW_MS = 120_000L
+
+    internal fun afterOperation(operation: Long, exitTimestamp: Long): Boolean =
+        exitTimestamp >= operation && exitTimestamp - operation < WINDOW_MS
 
     /** `ApplicationExitInfo.REASON_CRASH` の定数値。 */
     const val REASON_CRASH: Int = 4
@@ -56,7 +60,7 @@ object CrashWindow {
             nowMs = now,
             maxStrikes = MAX_STRIKES,
             // 共通判定は上限を含むため、ちょうど 2 分で次の窓に切り替える。
-            strikeWindowMs = 119_999L,
+            strikeWindowMs = WINDOW_MS - 1L,
         )
         val (allowed, next) = advance(current)
         if (allowed) return State(next.windowStartAtMs, next.strikes)

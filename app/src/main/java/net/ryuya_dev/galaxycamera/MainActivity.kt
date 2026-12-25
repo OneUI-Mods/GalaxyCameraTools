@@ -241,6 +241,7 @@ class MainActivity : AppCompatActivity() {
             CompanionState.NO_METAMODULE -> getString(R.string.companion_metamodule_warning)
             CompanionState.MOUNT_FAILED -> getString(R.string.companion_mount_failed)
             CompanionState.PATCH_FAILED -> getString(R.string.companion_patch_failed)
+            CompanionState.REGISTRATION_FAILED -> getString(R.string.companion_registration_failed)
             CompanionState.BOOT_TIMEOUT -> getString(R.string.companion_boot_timeout)
             CompanionState.PENDING_MOUNT -> getString(R.string.companion_pending_mount)
             CompanionState.STOCK_ACTIVE -> getString(R.string.companion_stock_active)

@@ -3,7 +3,7 @@ package net.ryuya_dev.galaxycamera
 import net.ryuya_dev.galaxycamera.compat.compatibleName
 import java.lang.reflect.Proxy
 
-/** Zero-argument proxy calls pass a null argument array on the JVM and Android. */
+/** JVM と Android では、引数のないプロキシ呼び出しの引数配列は null になる。 */
 internal object SnapshotCallback {
     fun create(loader: ClassLoader, type: Class<*>, shown: Runnable): Any =
         Proxy.newProxyInstance(loader, arrayOf(type)) { proxy, method, args ->

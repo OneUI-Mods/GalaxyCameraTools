@@ -8,7 +8,7 @@ import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.MethodData
 
-/** Semantic anchors plus shape and uniqueness; never select the first ambiguous result. */
+/** 文字列と型の契約を照合し、候補が一意に決まらない場合は採用しない。 */
 object DexKitEngine {
     private const val ENUM_FIELD = 0x4000
 
@@ -34,27 +34,34 @@ object DexKitEngine {
                     name to bridge.getClassData(name)
                 }
             }
-            val exact = exactApk || (namedClasses.isNotEmpty() && (0 until seeds.length()).all { index ->
+            // 別のクラスの変更で、形が一致するクラスの短いメンバー名まで無効にしない。
+            val namedMatches = (0 until seeds.length()).mapNotNull { index ->
                 val seed = seeds.getJSONObject(index)
-                matchesNamedClass(seed, namedClasses[seed.getString("name")])
-            })
+                val name = seed.getString("name")
+                if (exactApk || matchesNamedClass(seed, namedClasses[name])) name else null
+            }.toSet()
+            val exact = exactApk || namedMatches.size == seeds.length()
+            val verifiedOwners = mutableSetOf<String>()
+            val ambiguous = mutableSetOf<String>()
             val classes = linkedMapOf<String, ClassData?>()
             for (i in 0 until seeds.length()) {
                 val seed = seeds.getJSONObject(i)
                 val original = seed.getString("name")
                 val anchors = seed.strings("anchors")
-                val found =
-                    if (exact) namedClasses[original] ?: bridge.getClassData(original)
-                    else if (anchors.size >= 2) {
-                        bridge.findClass { matcher { usingStrings(anchors) } }.singleOrNull()
-                    } else null
+                val named = original in namedMatches
+                val found = when {
+                    exact -> namedClasses[original] ?: bridge.getClassData(original)
+                    named && stableClassName(original) && acceptsNamedShape(seed) -> namedClasses[original]
+                    anchors.size >= 2 -> bridge.findClass { matcher { usingStrings(anchors) } }.singleOrNull()
+                    named && acceptsNamedShape(seed) -> namedClasses[original]
+                    else -> null
+                }
+                if (named && found?.name == original) verifiedOwners += original
                 classes[original] = found
                 output["C:$original"] = found?.name
             }
             if (!exact) {
-                // Descriptive, non-obfuscated classes can lack strings (especially interfaces).
-                // Retain their exact name only with at least two independently matching named
-                // method contracts. A name alone, or an obfuscated one, is never evidence.
+                // 安定したクラス名に加えて、親クラスと名前付きメソッドの型も確認する。
                 repeat(3) {
                     fun mappedType(type: String): String =
                         if (type.endsWith("[]")) mappedType(type.removeSuffix("[]")) + "[]"
@@ -64,11 +71,12 @@ object DexKitEngine {
                         val name = seed.getString("name")
                         if (
                             classes[name] != null ||
-                                !name.startsWith("com.") ||
-                                !stableName(name.substringAfterLast('.').substringBefore('$'))
+                                !stableClassName(name)
                         )
                             continue
-                        val candidate = bridge.getClassData(name) ?: continue
+                        val candidate = namedClasses[name] ?: continue
+                        val parent = candidate.superClass?.name
+                        if (parent != null && seed.has("super") && parent != mappedType(seed.optString("super"))) continue
                         val methods = seed.getJSONArray("methods")
                         val contracts =
                             (0 until methods.length()).count { index ->
@@ -85,14 +93,13 @@ object DexKitEngine {
                                                 old.getBoolean("static")
                                     } == 1
                             }
-                        if (contracts >= 2) {
+                        if (contracts >= 1) {
                             classes[name] = candidate
                             output["C:$name"] = candidate.name
                         }
                     }
                 }
-                // Inner state classes often have no strings. Resolve them only through an
-                // already proven owner and an independently stable superclass relationship.
+                // 文字列のない内部状態クラスは、確定した所有者と親クラスの関係から一意に絞る。
                 repeat(3) {
                     for (i in 0 until seeds.length()) {
                         val seed = seeds.getJSONObject(i)
@@ -147,6 +154,7 @@ object DexKitEngine {
                         .values
                         .filter { it.size > 1 }
                 for (group in collisions) for (entry in group) {
+                    ambiguous += entry.key
                     classes[entry.key] = null
                     output["C:${entry.key}"] = null
                 }
@@ -154,6 +162,12 @@ object DexKitEngine {
             fun mapped(type: String): String =
                 if (type.endsWith("[]")) mapped(type.removeSuffix("[]")) + "[]"
                 else classes[type]?.name ?: type
+            val emptyTypes = (0 until seeds.length()).mapNotNull { index ->
+                val seed = seeds.getJSONObject(index)
+                seed.getString("name").takeIf {
+                    seed.getJSONArray("methods").length() == 0 && seed.getJSONArray("fields").length() == 0
+                }
+            }.toSet()
             val allMatched = linkedMapOf<String, MethodData>()
             for (i in 0 until seeds.length()) {
                 val seed = seeds.getJSONObject(i)
@@ -169,7 +183,7 @@ object DexKitEngine {
                     val oldName = method.getString("name")
                     val anchors = method.strings("anchors")
                     val invokes = method.strings("invokes")
-                    val ops = method.getString("ops")
+                    val ops = method.optString("ops")
                     val candidates =
                         found
                             ?.methods
@@ -179,7 +193,7 @@ object DexKitEngine {
                                     Modifier.isStatic(candidate.modifiers) ==
                                         method.getBoolean("static") &&
                                     when {
-                                        exact -> candidate.name == oldName
+                                        original in verifiedOwners -> candidate.name == oldName
                                         anchors.isNotEmpty() ->
                                             candidate.usingStrings.containsAll(anchors)
                                         stableName(oldName) -> candidate.name == oldName
@@ -193,13 +207,31 @@ object DexKitEngine {
                             }
                             .orEmpty()
                     val candidate = candidates.singleOrNull()
+                    // 戻り値だけが異なるブリッジメソッドは短縮キーで一意に表せない。
+                    if (output.containsKey(key)) {
+                        if (output[key] != candidate?.name) output[key] = null
+                        matched.remove(key)
+                        continue
+                    }
                     output[key] = candidate?.name
-                    if (candidate != null) matched[key] = candidate
+                    if (candidate != null) {
+                        matched[key] = candidate
+                        // 定義にメンバーがない引数型は、照合済みのメソッド署名からだけ補完する。
+                        for (type in method.strings("params") + method.getString("returns")) {
+                            if (type in emptyTypes && type in namedMatches && type !in ambiguous &&
+                                classes[type] == null && classes.values.none { it?.name == type }
+                            ) {
+                                classes[type] = namedClasses[type]
+                                output["C:$type"] = namedClasses[type]?.name
+                            }
+                        }
+                    }
                 }
             }
             for (i in 0 until seeds.length()) {
                 val seed = seeds.getJSONObject(i)
-                val found = classes[seed.getString("name")]
+                val original = seed.getString("name")
+                val found = classes[original]
                 val fields = seed.getJSONArray("fields")
                 for (j in 0 until fields.length()) {
                     val field = fields.getJSONObject(j)
@@ -217,7 +249,7 @@ object DexKitEngine {
                                 candidate.typeName == type &&
                                     Modifier.isStatic(candidate.modifiers) ==
                                         field.getBoolean("static") &&
-                                    if (exact || stableName(oldName)) candidate.name == oldName
+                                    if (original in verifiedOwners || stableName(oldName)) candidate.name == oldName
                                     else
                                         (readers.isNotEmpty() || writers.isNotEmpty()) &&
                                             candidate.readers
@@ -231,6 +263,7 @@ object DexKitEngine {
                     output[key] = candidates.singleOrNull()?.name
                 }
             }
+            for (feature in provenFeatures(profile, output)) output[feature.proofKey] = "1"
             if (profile.getString("package") == "com.sec.android.app.camera") {
                 output.putAll(shutterSoundMenu(bridge))
                 cameraResumeObserver(bridge)?.let { observer ->
@@ -242,7 +275,7 @@ object DexKitEngine {
         }
     }
 
-    /** Android 15 and 16 use two separate registration helpers from its lifecycle callback. */
+    /** Android 15・16 ではライフサイクルから呼ばれる二つの登録処理を確認する。 */
     fun exploreCameraStartup(apk: File): Map<String, String?> =
         inspectApk(apk) { bridge ->
             val shutdownAnchors = listOf("registerShutdownReceiver", "android.intent.action.SCREEN_OFF")
@@ -349,36 +382,83 @@ object DexKitEngine {
         }.singleOrNull()?.declaredClassName
     }
 
+    /** フィールドは引数なしのメソッドと区別するため、引数列を null にする。 */
+    internal data class MemberShape(
+        val name: String,
+        val type: String,
+        val parameters: List<String>?,
+        val isStatic: Boolean,
+    )
+
     private fun matchesNamedClass(seed: JSONObject, candidate: ClassData?): Boolean {
         if (candidate == null) return false
-        val parent = candidate.superClass?.name
-        if (parent != null && parent != seed.optString("super")) return false
-        val methods = seed.getJSONArray("methods")
-        val fields = seed.getJSONArray("fields")
-        return (0 until methods.length()).all { index ->
-            val expected = methods.getJSONObject(index)
-            val parameters = expected.strings("params")
-            candidate.methods.count {
-                it.name == expected.getString("name") && it.paramTypeNames == parameters &&
-                    it.returnTypeName == expected.getString("returns") &&
-                    Modifier.isStatic(it.modifiers) == expected.getBoolean("static")
-            } == 1
-        } && (0 until fields.length()).all { index ->
-            val expected = fields.getJSONObject(index)
-            candidate.fields.count {
-                it.name == expected.getString("name") && it.typeName == expected.getString("type") &&
-                    Modifier.isStatic(it.modifiers) == expected.getBoolean("static")
-            } == 1
+        val members = buildList {
+            for (method in candidate.methods) {
+                add(MemberShape(method.name, method.returnTypeName, method.paramTypeNames, Modifier.isStatic(method.modifiers)))
+            }
+            for (field in candidate.fields) {
+                add(MemberShape(field.name, field.typeName, null, Modifier.isStatic(field.modifiers)))
+            }
+        }
+        return matchesNamedShape(seed, candidate.superClass?.name, members)
+    }
+
+    internal fun matchesNamedShape(seed: JSONObject, parent: String?, members: List<MemberShape>): Boolean {
+        if (parent != null && seed.has("super") && parent != seed.optString("super")) return false
+        val counts = members.groupingBy { it }.eachCount()
+        for (kind in listOf("methods", "fields")) {
+            val entries = seed.getJSONArray(kind)
+            for (index in 0 until entries.length()) {
+                val entry = entries.getJSONObject(index)
+                val expected = MemberShape(
+                    entry.getString("name"),
+                    entry.getString(if (kind == "methods") "returns" else "type"),
+                    if (kind == "methods") entry.strings("params") else null,
+                    entry.getBoolean("static"),
+                )
+                if (counts[expected] != 1) return false
+            }
+        }
+        return true
+    }
+
+    /** 名前だけで短い難読化クラスを採用しない。全シグネチャの一致を確認した後に使う。 */
+    internal fun acceptsNamedShape(seed: JSONObject): Boolean {
+        val methods = seed.getJSONArray("methods").length()
+        val fields = seed.getJSONArray("fields").length()
+        if (methods + fields == 0) return false
+        if (stableClassName(seed.getString("name"))) return true
+        if (methods + fields < 3) return false
+        val shapes = mutableSetOf<String>()
+        for (index in 0 until methods) {
+            val method = seed.getJSONArray("methods").getJSONObject(index)
+            shapes += method.strings("params").joinToString(",") + "->" + method.getString("returns")
+        }
+        for (index in 0 until fields) shapes += seed.getJSONArray("fields").getJSONObject(index).getString("type")
+        return shapes.size >= 2
+    }
+
+    private fun stableClassName(name: String): Boolean =
+        (name.startsWith("com.") || name.startsWith("androidx.")) &&
+            name.substringAfterLast('.').split('$').all(::stableName)
+
+    internal fun provenFeatures(profile: JSONObject, bindings: Map<String, String?>): Set<HookFeature> {
+        val contracts = profile.getJSONObject("contracts")
+        return HookFeature.entries.filterTo(mutableSetOf()) { feature ->
+            val required = contracts.strings(feature.name)
+            required.isNotEmpty() && required.all { !bindings[it].isNullOrBlank() }
         }
     }
 
-    private fun stableName(name: String): Boolean =
-        name.length >= 4 && name.any { it.isLowerCase() } && !name.matches(Regex("[a-zA-Z]\\d+"))
+    private val numberedName = Regex("[a-zA-Z]\\d+")
+
+    internal fun stableName(name: String): Boolean =
+        name.length >= 4 && name.any { it.isLowerCase() } && !name.matches(numberedName)
 
     fun opcodeHash(method: MethodData): String =
         if (method.opCodes.size < 8) ""
         else GenerationStore.digest(method.opCodes.joinToString(","))
 
     fun JSONObject.strings(key: String): List<String> =
-        getJSONArray(key).let { array -> (0 until array.length()).map { array.getString(it) } }
+        optJSONArray(key)?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty()
 }

@@ -9,14 +9,12 @@ import android.content.pm.PackageManager.NameNotFoundException
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
-import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import java.util.Set
 import java.util.UUID
 import kotlin.jvm.JvmField
 import kotlin.math.min
-import org.json.JSONException
 
 /** 設定変更を自アプリと連携対象の Camera Assistant に限定する。 */
 class ConfigProvider : ContentProvider() {
@@ -63,29 +61,6 @@ class ConfigProvider : ContentProvider() {
     override fun call(method: String, arg: String?, input: Bundle?): Bundle? {
         val who = caller(method)
         val prefs = getContext()!!.getSharedPreferences("settings", 0)
-        if ("zoom_curves_publish" == method) {
-            if (ConfigProvider.CAMERA != who) throw SecurityException("Camera only")
-            try {
-                StockZoomCurves.decode(arg)
-            } catch (error: JSONException) {
-                throw IllegalArgumentException("Invalid zoom curves", error)
-            }
-            getContext()!!
-                .getSharedPreferences("stock_zoom", 0)
-                .edit()
-                .putString("firmware", Build.FINGERPRINT)
-                .putString("curves", arg)
-                .apply()
-            return Bundle.EMPTY
-        }
-        if ("zoom_curves_read" == method) {
-            if (ConfigProvider.EXPERT != who) throw SecurityException("Expert RAW only")
-            val stock = getContext()!!.getSharedPreferences("stock_zoom", 0)
-            val result = Bundle()
-            if (Build.FINGERPRINT == stock.getString("firmware", ""))
-                result.putString("curves", stock.getString("curves", "[]"))
-            return result
-        }
         if ("light_read" == method)
             return lightRelay.state(prefs.getBoolean(ConfigProvider.PANEL_LIGHT, false))
         if ("light_state" == method) {

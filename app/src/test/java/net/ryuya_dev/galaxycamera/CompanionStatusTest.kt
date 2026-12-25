@@ -90,6 +90,7 @@ class CompanionStatusTest {
             "no_metamodule" to CompanionState.NO_METAMODULE,
             "mount_failed" to CompanionState.MOUNT_FAILED,
             "patch_failed" to CompanionState.PATCH_FAILED,
+            "registration_failed" to CompanionState.REGISTRATION_FAILED,
             "boot_timeout" to CompanionState.BOOT_TIMEOUT,
             "pending_mount" to CompanionState.PENDING_MOUNT,
             "stock_active" to CompanionState.STOCK_ACTIVE,

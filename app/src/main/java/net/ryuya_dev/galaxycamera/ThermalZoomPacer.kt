@@ -1,6 +1,6 @@
 package net.ryuya_dev.galaxycamera
 
-/** Paces intermediate camera requests without changing display samples or the final zoom. */
+/** 表示用のサンプルと最終倍率を維持し、途中のカメラ要求だけを間引く。 */
 internal class ThermalZoomPacer {
     private var lastRequestNanos = Long.MIN_VALUE
     private var lastPreviewFrame = Long.MIN_VALUE
@@ -15,7 +15,7 @@ internal class ThermalZoomPacer {
     }
 
     private companion object {
-        // A lens switch can pause results briefly. Keep taking the latest zoom during the gap.
+        // レンズ切り替えで結果通知が一時停止しても、最新の倍率を受け付ける。
         const val MAX_WAIT_NANOS = 96_000_000L
     }
 }

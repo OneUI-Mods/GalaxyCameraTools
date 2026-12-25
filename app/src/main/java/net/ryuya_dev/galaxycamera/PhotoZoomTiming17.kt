@@ -14,11 +14,9 @@ import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.ArrayList
-import java.util.concurrent.Executor
 import java.util.function.Consumer
 import kotlin.concurrent.Volatile
 import kotlin.math.max
-import org.json.JSONException
 
 /** 写真と動画のライブ映像を表示に同期してズームし、未処理の要求は最新の倍率にまとめる。 */
 class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: CameraHooks17) {
@@ -31,54 +29,12 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
 
     @Throws(Exception::class)
     fun install() {
-        runtime.onReloadReady { motion == null }
-        camera.onPause {
-            selecting.get()?.cancelled = true
-            motion?.stop()
-            nativeAnimator.get()?.cancel()
-            nativeAnimator.clear()
-        }
         val zoomView =
             DexSymbols.findClass(
                 "com.sec.android.app.camera.layer.keyscreen.zoom.ZoomView",
                 false,
                 runtime.loader,
             )
-        ModernHook.findAndHookMethod(
-            zoomView,
-            "initialize",
-            object : ModernHook.Callback() {
-                override fun afterHookedMethod(param: ModernHook.Param) {
-                    try {
-                        val source = Reflect.get(param.thisObject!!, "k")
-                        val curves =
-                            StockZoomCurves.encode(
-                                (Reflect.get(source!!, "a") as MutableMap<*, *>?)!!
-                            )
-                        runtime.worker.post(
-                            Runnable {
-                                try {
-                                    runtime.context
-                                        .getContentResolver()
-                                        .call(
-                                            ConfigProvider.URI!!,
-                                            "zoom_curves_publish",
-                                            curves,
-                                            null,
-                                        )
-                                } catch (error: RuntimeException) {
-                                    ModernHook.log("Stock curve sharing unavailable")
-                                }
-                            }
-                        )
-                    } catch (error: ReflectiveOperationException) {
-                        ModernHook.log("Stock curve sharing unavailable")
-                    } catch (error: JSONException) {
-                        ModernHook.log("Stock curve sharing unavailable")
-                    }
-                }
-            },
-        )
         val stepType = DexSymbols.findClass("v9.m", false, runtime.loader)
         nativeStep =
             stepType.getDeclaredConstructor(
@@ -198,6 +154,13 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
                 }
             },
         )
+        runtime.onReloadReady { motion == null }
+        camera.onPause {
+            selecting.get()?.cancelled = true
+            motion?.stop()
+            nativeAnimator.get()?.cancel()
+            nativeAnimator.clear()
+        }
         runtime.onChanged(
             Runnable {
                 if (!runtime.enabled(ConfigProvider.LENS_MOTION)) {
@@ -270,7 +233,7 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
             updateLabel = Reflect.method(view.javaClass, "N2", Int::class.javaPrimitiveType)!!
             requests =
                 ZoomRequestQueue(
-                    Executor { nativeHandler.post(it) },
+                    ZoomRequestQueue.postingExecutor(nativeHandler::post),
                     ZoomRequestQueue.Writer { value: Int ->
                         if (!stopped) {
                             writeZoom.invoke(settings, value, zoomKey)
@@ -278,17 +241,22 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
                         }
                     },
                     // 最終倍率が書き込まれてから、純正のハンドラーで世代を確認して完了する。
-                    Runnable { completionHandler.post { complete() } },
-                    Consumer { error: Exception? ->
-                        runtime.main.post(
-                            Runnable {
-                                if (stopped) return@Runnable
-                                returnToNative()
-                                runtime.fail(error!!)
-                            }
-                        )
+                    Runnable {
+                        if (!completionHandler.post { complete() }) {
+                            failMotion(IllegalStateException("Zoom completion handler stopped"))
+                        }
                     },
+                    Consumer { error -> failMotion(checkNotNull(error)) },
                 )
+        }
+
+        private fun failMotion(error: Exception) {
+            val cleanup = Runnable {
+                if (stopped) return@Runnable
+                returnToNative()
+                runtime.fail(error)
+            }
+            if (!runtime.main.post(cleanup)) stop()
         }
 
         private fun isCurrentGeneration(): Boolean =
@@ -384,7 +352,7 @@ class PhotoZoomTiming17(private val runtime: HostRuntime, private val camera: Ca
                         selection.points,
                         index,
                     ) as Runnable
-                nativeHandler.post(continuation)
+                check(nativeHandler.post(continuation)) { "Zoom handler stopped" }
             } catch (error: Throwable) {
                 runtime.fail(error)
             }

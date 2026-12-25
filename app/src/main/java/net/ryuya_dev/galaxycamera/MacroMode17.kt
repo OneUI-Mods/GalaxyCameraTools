@@ -26,12 +26,12 @@ internal class MacroMode17(private val rt: HostRuntime) {
         return active
     }
 
-    fun install() {
-        if (!UltraTeleDeviceSupport.isSupported(rt.context)) return
+    fun install(): Boolean {
         runCatching {
+            if (!UltraTeleDeviceSupport.isSupported(rt.context)) return false
             val version = rt.context.packageManager.getPackageInfo(ConfigProvider.CAMERA, 0).versionName
             val symbols = CameraDexResolvers.resolveMacroMode(reviewed = version == "17.0.00.43")
-                ?: return
+                ?: return false
             val hooks = Hooks(symbols)
             hooks.install()
             installed = true
@@ -49,6 +49,7 @@ internal class MacroMode17(private val rt: HostRuntime) {
             removeHooks()
             ModernHook.log("Macro installation failed: $error")
         }
+        return installed
     }
 
     private fun removeHooks() {

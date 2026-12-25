@@ -82,6 +82,8 @@ object DexSymbols {
 
     fun isPrepared(): Boolean = prepared
 
+    internal fun isReviewedHost(): Boolean = reviewedHost
+
     /** 検証が必要な場合はメインスレッドを止めずに解析結果を待つ。 */
     fun whenPrepared(context: Context, requireProof: Boolean = false, action: () -> Unit): CancelHandle {
         configure(context)
@@ -115,11 +117,11 @@ object DexSymbols {
         waiting.clear()
     }
 
-    /** 記録された契約をすべて満たす場合のみ、アプリのバージョン制限を解除する。 */
-    fun provenTarget(loader: ClassLoader?): Boolean {
-        if (!prepared) return false
-        val data = group(loader)?.bindings?.filterKeys { it !in DexKitConfig.SHUTTER_MENU_BINDINGS } ?: return false
-        return data.isNotEmpty() && data.values.all { it != null }
+    /** 他機能の未解決シンボルには依存せず、今回の APK で照合できた機能だけを返す。 */
+    internal fun provenFeatures(loader: ClassLoader): Set<HookFeature> {
+        if (!prepared) return emptySet()
+        val data = group(loader)?.bindings ?: return emptySet()
+        return HookFeature.entries.filterTo(mutableSetOf()) { data[it.proofKey] == "1" }
     }
 
     fun provesCameraResumeObserver(loader: ClassLoader): Boolean {
@@ -155,30 +157,18 @@ object DexSymbols {
 
     @Synchronized
     fun configure(context: Context) {
-        if (
-            configured ||
-                (context.packageName != DexKitConfig.MODULE_ID &&
-                    context.packageName !in DexKitConfig.HOSTS)
-        )
-            return
+        val pkg = context.packageName
+        if (configured || pkg !in DexKitConfig.HOSTS) return
         configured = true
         DexRuntimeCache.configure(context)
-        // 検証済みバージョンは解析と並行して起動し、未知のバージョンは結果を待つ。
-        val initial = mutableListOf<Group>()
-        for ((pkg, versions) in DexKitConfig.KNOWN_VERSIONS) {
-            try {
-                val info = context.packageManager.getApplicationInfo(pkg, 0)
-                val version = context.packageManager.getPackageInfo(pkg, 0).longVersionCode
-                if (pkg == context.packageName && version in versions) reviewedHost = true
-                val bindings =
-                    if (version in versions) emptyMap()
-                    else DexKitConfig.CLASSES_BY_TARGET[pkg].orEmpty().associate { "C:$it" to null }
-                initial += Group(listOf(info.sourceDir) + info.splitSourceDirs.orEmpty(), bindings)
-            } catch (_: Exception) {
-                /* 任意の対象パッケージが未インストール。 */
-            }
-        }
-        snapshot = Snapshot(snapshot.epoch + 1, initial)
+        // APK をまたいでクラスを参照する機能はない。設定の共有は別のプロバイダが担当する。
+        val version = runCatching { context.packageManager.getPackageInfo(pkg, 0).longVersionCode }.getOrNull()
+        reviewedHost = version != null && version in DexKitConfig.KNOWN_VERSIONS[pkg].orEmpty()
+        val info = context.applicationInfo
+        val bindings =
+            if (reviewedHost) emptyMap()
+            else DexKitConfig.CLASSES_BY_TARGET[pkg].orEmpty().associate { "C:$it" to null }
+        snapshot = Snapshot(snapshot.epoch + 1, listOf(Group(listOf(info.sourceDir) + info.splitSourceDirs.orEmpty(), bindings)))
         connect(context)
     }
 
@@ -211,26 +201,15 @@ object DexSymbols {
                     !result.getBoolean("ready")
                 ) false
                 else {
-                    val bytes = result.getByteArray("snapshot") ?: return false
-                    val raw = GenerationStore.decode(bytes).bindings
-                    val packages = raw.keys.map { it.substringBefore('|') }.distinct()
-                    val groups = packages.map { pkg ->
-                        val values =
-                            raw.filterKeys { it.startsWith("$pkg|") }
-                                .mapKeys { it.key.substringAfter('|') }
-                        val paths =
-                            (0 until (values["paths.count"]?.toInt() ?: 0)).map {
-                                checkNotNull(values["paths.$it"])
-                            }
-                        Group(
-                            paths,
-                            values.filterKeys {
-                                it == DexKitConfig.CAMERA_RESUME_PROOF || it in DexKitConfig.SHUTTER_MENU_BINDINGS ||
-                                    it.startsWith("C:") || it.startsWith("M:") || it.startsWith("F:")
-                            },
-                        )
+                    val decoded = result.getByteArray("snapshot")?.let(GenerationStore::decodeOrCorrupt)
+                    // 終端失敗でも待機を解除し、既知版の初期マッピングは維持する。
+                    if (decoded?.state == "ready") {
+                        val paths = DexRuntimeCache.list(decoded.bindings, "paths")
+                        val bindings = decoded.bindings.filterKeys { !it.startsWith("paths.") }
+                        if (context.applicationInfo.sourceDir in paths) {
+                            snapshot = Snapshot(snapshot.epoch + 1, listOf(Group(paths, bindings)))
+                        }
                     }
-                    snapshot = Snapshot(snapshot.epoch + 1, groups)
                     prepared = true
                     pendingRetry?.let { main.removeCallbacks(it) }
                     pendingRetry = null

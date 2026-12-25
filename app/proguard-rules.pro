@@ -17,18 +17,18 @@
 }
 
 # AndroidManifest 登録コンポーネント
--keep class net.ryuya_dev.galaxycamera.ModuleApplication { *; }
--keep class net.ryuya_dev.galaxycamera.ConfigurationAccessReceiver { *; }
--keep class net.ryuya_dev.galaxycamera.ConfigProvider { *; }
--keep class net.ryuya_dev.galaxycamera.compat.DexKitProvider { *; }
+-keep class net.ryuya_dev.galaxycamera.ModuleApplication { public <init>(); }
+-keep class net.ryuya_dev.galaxycamera.ConfigurationAccessReceiver { public <init>(); }
+-keep class net.ryuya_dev.galaxycamera.ConfigProvider { public <init>(); }
+-keep class net.ryuya_dev.galaxycamera.compat.DexKitProvider { public <init>(); }
 
 # libxposed service の Binder / AIDL / Parcelable 境界のみ保持
--keep class io.github.libxposed.service.XposedProvider { *; }
+-keep class io.github.libxposed.service.XposedProvider { public <init>(); }
 -keep class io.github.libxposed.service.XposedServiceHelper {
     static void onBinderReceived(android.os.IBinder);
 }
 -keep interface io.github.libxposed.service.I* { *; }
--keep class io.github.libxposed.service.I*$* { *; }
+-keep class io.github.libxposed.service.I*$Stub* { *; }
 -keep class io.github.libxposed.service.* implements android.os.Parcelable {
     public static final ** CREATOR;
 }

@@ -1,6 +1,6 @@
 package net.ryuya_dev.galaxycamera
 
-/** A finite retry budget for each consecutive settings outage, reset by a successful read. */
+/** 設定取得と監視登録の両方に成功したときだけ、連続失敗回数をリセットする。 */
 internal class ConfigurationRetries {
     private var failures = 0
 

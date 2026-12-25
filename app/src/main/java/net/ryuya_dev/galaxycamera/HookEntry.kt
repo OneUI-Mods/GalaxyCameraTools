@@ -9,7 +9,7 @@ import android.os.Process
 import dev.ryuya.xposedkit.CancelHandle
 import dev.ryuya.xposedkit.PendingOldHooks
 import dev.ryuya.xposedkit.ProcessGuards
-import net.ryuya_dev.galaxycamera.compat.DexKitConfig
+import net.ryuya_dev.galaxycamera.compat.HookFeature
 import net.ryuya_dev.galaxycamera.compat.DexRuntimeCache
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import net.ryuya_dev.galaxycamera.startup.FirstUnlockGate
@@ -72,11 +72,14 @@ class HookEntry : XposedModule() {
     }
 
     override fun onHotReloading(param: HotReloadingParam): Boolean =
-        MainThreadReload.run(main) handOff@{
+        MainThreadReload.retire(main) handOff@{
             val current = runtime
             if (current == null) {
                 val pending = reconnectState ?: return@handOff false
-                param.setSavedInstanceState(pending)
+                if (!ModernHook.tryRetire {
+                    param.setSavedInstanceState(pending)
+                    true
+                }) return@handOff false
             } else {
                 val accepted = ModernHook.tryRetire {
                     current.prepareRetirement {
@@ -91,22 +94,26 @@ class HookEntry : XposedModule() {
             pendingOldHooks.unhookAll()
             DexSymbols.cancelPendingPreparation()
             reconnectState = null
+            DexRuntimeCache.retire()
             ModernHook.retireDeoptSession()
             true
         }
 
     override fun onHotReloaded(param: HotReloadedParam) {
         pendingOldHooks.track(param.oldHookHandles)
+        var queued = false
         try {
-            val state = requireNotNull(param.savedInstanceState as? Array<*>)
-            val context = requireNotNull(state.getOrNull(0) as? Context)
-            val loader = requireNotNull(state.getOrNull(1) as? ClassLoader)
+            val saved = requireNotNull(param.savedInstanceState as? Array<*>)
+            val context = requireNotNull(saved.getOrNull(0) as? Context)
+            val loader = requireNotNull(saved.getOrNull(1) as? ClassLoader)
             check(CameraHostPolicy.allowsProcess(context.packageName, param.processName))
             onModuleLoaded(param)
+            // 同じ引き継ぎ情報でも予約ごとに異なる参照を持たせる。
+            val state = arrayOf(context, loader)
             reconnectState = state
-
+            fun current() = reconnectState === state && !ModernHook.isRetired
             fun reconnect() {
-                if (reconnectState !== state) return
+                if (!current()) return
                 try {
                     if (install(context, loader)) {
                         ModernHook.log(
@@ -119,20 +126,23 @@ class HookEntry : XposedModule() {
                 } catch (error: Throwable) {
                     ModernHook.log("Camera hot reload could not install host features: $error")
                 } finally {
-                    reconnectState = null
+                    if (reconnectState === state) reconnectState = null
                 }
             }
-
-            check(MainThreadReload.run(main) {
-                // 解析待ちになっても旧世代のフックはこの場で解除する。
-                pendingOldHooks.unhookAfter {
-                    DexSymbols.whenPrepared(context, requireProof = true, action = ::reconnect)
-                    true
+            val result = MainThreadReload.reconnect(main, ::current) {
+                try {
+                    pendingOldHooks.unhookAfter {
+                        DexSymbols.whenPrepared(context, requireProof = true, action = ::reconnect)
+                    }
+                    if (current()) ModernHook.log("Camera hot reload waiting for host bindings")
+                } catch (error: Throwable) {
+                    ModernHook.log("Camera hot reload preparation failed: $error")
                 }
-            }) { "Camera host main thread was unavailable" }
+            }
+            queued = result != MainThreadReload.Reconnect.REJECTED
+            if (result != MainThreadReload.Reconnect.COMPLETED) ModernHook.log("Camera reconnect: $result")
         } finally {
-            // メインスレッドで処理を開始できなかった場合も解除する。
-            pendingOldHooks.unhookAll()
+            if (!queued) pendingOldHooks.unhookAll()
         }
     }
 
@@ -142,7 +152,7 @@ class HookEntry : XposedModule() {
         try {
             val reviewed = reviewedFirmware()
             val name = context.packageName
-            val fullContract = name in DexKitConfig.HOSTS && DexSymbols.provenTarget(loader)
+            val features = DexSymbols.provenFeatures(loader)
             val resumeContract = name == ConfigProvider.CAMERA && DexSymbols.provesCameraResumeObserver(loader)
             // 検索直後に準備が完了する場合を見落とさないよう、検索前の状態を使う。
             val shutterPreparedBeforeLookup = DexSymbols.isPrepared()
@@ -151,7 +161,7 @@ class HookEntry : XposedModule() {
                 CameraHostPolicy.isSupportedConfiguration(
                     sdkInt = Build.VERSION.SDK_INT,
                     reviewed = reviewed,
-                    fullContract = fullContract,
+                    fullContract = features.isNotEmpty(),
                     resumeContract = resumeContract,
                     hasShutterMenu = shutter != null,
                     packageName = name,
@@ -169,7 +179,6 @@ class HookEntry : XposedModule() {
                 return false
             }
             val deoptSession = ModernHook.beginDeoptSession(loader, "camera_${context.packageName}")
-            current.onRetire { deoptSession.retire() }
 
             fun installShutterMenu(binding: DexSymbols.ShutterMenu): Boolean =
                 runCatching {
@@ -216,10 +225,14 @@ class HookEntry : XposedModule() {
                 return finishInstallation(SmartCaptureShutter17(current).install())
             }
             val version = context.packageManager.getPackageInfo(name, 0).versionName
+            val knownCamera = reviewed && DexSymbols.isReviewedHost() && version == "17.0.00.43"
             when {
                 Build.VERSION.SDK_INT == 37 && name == ConfigProvider.CAMERA &&
-                    ((reviewed && version == "17.0.00.43") || fullContract) ->
-                    CameraHooks17(current).install(resumeContract || (reviewed && version == "17.0.00.43"))
+                    (knownCamera || features.isNotEmpty()) -> {
+                    val installed = CameraHooks17(current).install(knownCamera, features, resumeContract || knownCamera)
+                    if (!installed && !shutterInstalled) current.report("UNSUPPORTED: camera contracts")
+                    return finishInstallation(installed || shutterInstalled)
+                }
                 resumeContract -> {
                     val camera = loader.loadClass("com.sec.android.app.camera.Camera")
                     CameraResumeReceivers(current).install(camera)
@@ -228,12 +241,13 @@ class HookEntry : XposedModule() {
                 }
                 shutterInstalled -> current.report("LIMITED: shutter sound setting")
                 name == ConfigProvider.ASSISTANT &&
-                    (version == "5.0.00.7" || DexSymbols.provenTarget(loader)) ->
-                    AssistantUi17(current).install()
+                    ((DexSymbols.isReviewedHost() && version == "5.0.00.7") || HookFeature.ASSISTANT in features) ->
+                    return finishInstallation(ModernHook.registerFeature("assistant") { AssistantUi17(current).install() })
                 name == ConfigProvider.EXPERT &&
-                    (version == "6.0.02.8" || DexSymbols.provenTarget(loader)) ->
-                    ExpertRawHooks17(current).install()
-                name == ConfigProvider.SYSTEM_UI -> QuickPanelLight17(current).install()
+                    ((DexSymbols.isReviewedHost() && version == "6.0.02.8") || HookFeature.RAW_ANIMATION in features) ->
+                    return finishInstallation(ModernHook.registerFeature("raw") { ExpertRawHooks17(current).install() })
+                name == ConfigProvider.SYSTEM_UI && (DexSymbols.isReviewedHost() || HookFeature.QUICK_PANEL in features) ->
+                    return finishInstallation(ModernHook.registerFeature("panel") { QuickPanelLight17(current).install() })
                 name !in ConfigProvider.HOSTS.orEmpty() -> Camera2Unlock17(current).install()
                 else -> {
                     current.report("UNSUPPORTED: application version $version")

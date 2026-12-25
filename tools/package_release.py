@@ -39,6 +39,12 @@ def validate(apk, tools):
         if 'assets/xposed_init' in archive.namelist():
             raise RuntimeError('Legacy entry is not supported')
         for name in archive.namelist():
+            upper = name.upper()
+            if upper.startswith('META-INF/') and (
+                upper == 'META-INF/MANIFEST.MF' or upper.startswith('META-INF/SIG-')
+                or upper.endswith(('.SF', '.RSA', '.DSA', '.EC'))
+            ):
+                raise RuntimeError('Unexpected JAR signature entry: ' + name)
             if name.endswith('.dex'):
                 data = archive.read(name)
                 if b'Lde/robv/android/xposed/' in data or b'Ldev/ryuya/galaxycamera/fixtures/' in data:
@@ -84,11 +90,13 @@ def main():
     aligned = output / 'aligned-release.apk'
     apk = dist / f'GalaxyCameraTools-{version}-release.apk'
     run(tools / 'zipalign', '-f', '-P', '16', '4', unsigned, aligned)
-    run(tools / 'apksigner', 'sign', '--ks', signing / 'release.keystore',
+    run(tools / 'apksigner', 'sign', '--v1-signing-enabled', 'false', '--ks', signing / 'release.keystore',
         '--ks-key-alias', 'galaxycamera-release', '--ks-pass', 'file:' + str(signing / 'password'),
         '--out', apk, aligned)
     run(tools / 'zipalign', '-c', '-P', '16', '4', apk)
     verification = run(tools / 'apksigner', 'verify', '--verbose', '--print-certs', apk, capture=True).stdout
+    if 'Verified using v1 scheme (JAR signing): false' not in verification:
+        raise RuntimeError('Expected APK without v1 signature')
     (dist / f'GalaxyCameraTools-{version}-signature.txt').write_text(verification)
     validate(apk, tools)
     source = dist / f'GalaxyCameraTools-{version}-source.zip'

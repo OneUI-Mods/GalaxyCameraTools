@@ -260,4 +260,38 @@ class CrashGuardTest {
         assertEquals(300, prefs.getInt("pid", -1))
         assertEquals(106_000L, prefs.getLong("operation", 0L))
     }
+
+    @Test
+    fun delayedRestartCountsExitTimeAndIgnoresExitsOutsideOperationWindow() {
+        for (elapsed in listOf(-1L, 0L, 119_999L, 120_000L)) {
+            val prefs = MemoryPrefs()
+            val operation = 100_000L
+            val exit = operation + elapsed
+            fun guard(pid: Int, now: Long) = CrashGuard(
+                prefs, Executor { it.run() }, 58, 1L, "fp", { pid }, { now },
+                { listOf(CrashGuard.ExitRecord(CrashWindow.REASON_CRASH, 100, null, exit)) },
+            )
+            guard(1, operation).arm()
+            guard(2, operation + 900_000L)
+            val counted = elapsed in 0L until 120_000L
+            assertEquals(if (counted) 1 else 0, prefs.getInt("count", 0))
+            assertEquals(if (counted) exit else 0L, prefs.getLong("window", 0L))
+            guard(3, operation + 950_000L)
+            assertEquals(if (counted) 1 else 0, prefs.getInt("count", 0))
+        }
+    }
+
+    @Test
+    fun retiredGuardCannotOverwriteTheNextGeneration() {
+        val prefs = MemoryPrefs()
+        val tasks = ArrayDeque<Runnable>()
+        val guard = CrashGuard(prefs, Executor { tasks.add(it) }, 58, 1L, "fp", { 10 }, { 100L }, { emptyList() })
+        guard.arm()
+        guard.retire()
+        prefs.edit().putInt("pid", 11).commit()
+        tasks.removeFirst().run()
+        guard.arm()
+        assertTrue(tasks.isEmpty())
+        assertEquals(11, prefs.getInt("pid", 0))
+    }
 }

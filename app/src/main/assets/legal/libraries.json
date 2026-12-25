@@ -2,7 +2,7 @@
   {
     "id": "project",
     "title": "Galaxy Camera Tools",
-    "version": "0.2.3",
+    "version": "0.2.49",
     "license": "MIT",
     "asset": "legal/PROJECT-MIT.txt"
   },
@@ -396,7 +396,7 @@
     "version": "23.5.26",
     "title": "FlatBuffers",
     "license": "Apache-2.0",
-    "asset": "legal/FLATBUFFERS-23.5.26.txt",
+    "asset": "legal/APACHE-2.0.txt",
     "notice": "https://github.com/google/flatbuffers/tree/v23.5.26\nCopyright belongs to the respective authors and contributors."
   },
   {
@@ -418,10 +418,10 @@
   {
     "id": "dev.ryuya.xposedkit:xposed-runtime-kit",
     "title": "xposed-runtime-kit",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "license": "MIT",
     "asset": "legal/PROJECT-MIT.txt",
-    "notice": "dev.ryuya.xposedkit:xposed-runtime-kit:0.2.1\nhttps://github.com/Android-Mods-Tools/xposed-runtime-kit\nCopyright belongs to the respective authors and contributors."
+    "notice": "dev.ryuya.xposedkit:xposed-runtime-kit:0.2.2\nhttps://github.com/Android-Mods-Tools/xposed-runtime-kit\nCopyright belongs to the respective authors and contributors."
   },
   {
     "id": "io.github.libxposed:interface",

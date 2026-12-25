@@ -10,7 +10,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicReference
 
-/** Runs Samsung's voice shutter cleanup alongside the transition on the camera worker. */
+/** 画面遷移と並行してカメラのワーカーで音声シャッターを停止する。 */
 internal class CameraPauseAudio17(private val runtime: HostRuntime) {
     private class VoiceStop(
         val voice: Any,
@@ -77,8 +77,7 @@ internal class CameraPauseAudio17(private val runtime: HostRuntime) {
         val installed = ArrayList<ModernHook.Handle>(5)
         try {
             installed += ModernHook.aroundMethod(startRecognition) { chain ->
-                // If focus returns before the worker stops, finish that stop before
-                // the native recognizer checks whether it is already running.
+                // 停止前にフォーカスが戻った場合は、純正の音声認識が動作状態を確認する前に停止を完了させる。
                 val queued = pending.get()
                 if (queued != null && queued.voice === chain.thisObject && !insideWorkerStop.get()) {
                     queued.run()
@@ -124,7 +123,7 @@ internal class CameraPauseAudio17(private val runtime: HostRuntime) {
             installed += ModernHook.aroundMethod(camera.getDeclaredMethod("onPause")) { chain ->
                 val activity = chain.thisObject as? Activity
                 if (activity == null || !eligible(activity)) return@aroundMethod chain.proceed()
-                // onPause joins the camera worker and then calls native stop again.
+                // onPause はカメラのワーカーを待ってから純正の停止処理を再度呼び出す。
                 pausing = activity
                 try {
                     chain.proceed()

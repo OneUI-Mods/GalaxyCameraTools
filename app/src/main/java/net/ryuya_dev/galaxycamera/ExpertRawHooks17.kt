@@ -19,6 +19,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
     private var pending: ExpertRawHooks17.Pending? = null
     private var motion: RawLensMotion17? = null
     private var queuedLens: Int? = null
+    private var postedSwitch: Runnable? = null
     private var animationType: Class<*>? = null
     private var callbackType: Class<*>? = null
     private var engineState: Class<*>? = null
@@ -202,27 +203,66 @@ class ExpertRawHooks17(runtime: HostRuntime) {
             "onPause",
             object : ModernHook.Callback() {
                 override fun beforeHookedMethod(p: ModernHook.Param) {
-                    queuedLens = null
-                    if (pending != null) pending!!.cancel()
-                    if (motion != null) motion!!.finish()
+                    cancelTransitions()
                 }
             },
         )
         rt.onChanged(
             Runnable {
                 if (!rt.enabled(ConfigProvider.ANIMATION)) {
-                    queuedLens = null
+                    cancelQueuedSwitch()
                     if (pending != null) pending!!.finish(false)
                     if (motion != null) motion!!.finish()
                 }
             }
         )
+        rt.onRetire(::cancelTransitions)
         rt.onReloadReady { pending == null && motion == null && queuedLens == null }
         rt.ready()
     }
 
+    private fun cancelQueuedSwitch() {
+        queuedLens = null
+        postedSwitch?.let(rt.main::removeCallbacks)
+        postedSwitch = null
+    }
+
+    private fun cancelTransitions() {
+        cancelQueuedSwitch()
+        pending?.cancel()
+        motion?.finish()
+    }
+
+    private fun canSwitch(context: Any): Boolean {
+        if (rt.isRetired || Reflect.call(context, "isRunning") != true ||
+            Reflect.call(context, "isCapturing") != false
+        ) return false
+        val activity = Reflect.call(context, "getActivity") as? Activity ?: return false
+        return !activity.isFinishing && !activity.isDestroyed
+    }
+
+    private fun postSwitch(engine: Any, context: Any, lens: Int) {
+        cancelQueuedSwitch()
+        val task = object : Runnable {
+            override fun run() {
+                if (postedSwitch !== this) return
+                postedSwitch = null
+                if (!rt.enabled(ConfigProvider.ANIMATION)) return
+                try {
+                    if (Reflect.get(engine, "mCameraContext") !== context || !canSwitch(context)) return
+                    if (!prepare(engine, lens) && canSwitch(context)) switchCamera!!.invoke(engine, lens)
+                } catch (error: Throwable) {
+                    rt.fail(error)
+                }
+            }
+        }
+        postedSwitch = task
+        if (!rt.main.post(task)) postedSwitch = null
+    }
+
     @Throws(Exception::class)
     private fun prepare(engine: Any, cameraId: Int): Boolean {
+        if (postedSwitch != null) cancelQueuedSwitch()
         if (motion != null) {
             queuedLens = cameraId
             return true
@@ -235,12 +275,8 @@ class ExpertRawHooks17(runtime: HostRuntime) {
             }
             pending!!.cancel()
         }
-        val context = Reflect.get(engine, "mCameraContext")
-        if (
-            !(Reflect.call(context!!, "isRunning") as Boolean) ||
-                Reflect.call(context!!, "isCapturing") as Boolean
-        )
-            return false
+        val context = Reflect.get(engine, "mCameraContext") ?: return false
+        if (!canSwitch(context)) return false
         if (
             !(Reflect.method(engine.javaClass, "isCurrentState", engineState)!!.invoke(
                 engine,
@@ -248,8 +284,6 @@ class ExpertRawHooks17(runtime: HostRuntime) {
             ) as Boolean)
         )
             return false
-        val activity: Activity? = Reflect.call(context!!, "getActivity") as Activity?
-        if (activity!!.isFinishing() || activity!!.isDestroyed()) return false
         val layer =
             Reflect.call(
                 Reflect.call(context!!, "getLayerManager")!!,
@@ -339,13 +373,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
                     Reflect.call(layer, "cancelAllAnimator")
                     Reflect.call(layer, "cancelPreviewAnimation")
                 }
-                val activity: Activity? = Reflect.call(context, "getActivity") as Activity?
-                if (
-                    activity!!.isFinishing() ||
-                        activity!!.isDestroyed() ||
-                        !(Reflect.call(context, "isRunning") as Boolean)
-                )
-                    return
+                if (!canSwitch(context)) return
                 if (snapshot && rt.enabled(ConfigProvider.ANIMATION)) {
                     try {
                         motion =
@@ -360,16 +388,7 @@ class ExpertRawHooks17(runtime: HostRuntime) {
                                     val nextLens: Int? = queuedLens
                                     queuedLens = null
                                     if (nextLens != null && rt.enabled(ConfigProvider.ANIMATION)) {
-                                        rt.main.post(
-                                            Runnable {
-                                                try {
-                                                    if (!prepare(engine, nextLens))
-                                                        switchCamera!!.invoke(engine, nextLens)
-                                                } catch (error: Throwable) {
-                                                    rt.fail(error)
-                                                }
-                                            }
-                                        )
+                                        postSwitch(engine, context, nextLens)
                                     }
                                 },
                             )

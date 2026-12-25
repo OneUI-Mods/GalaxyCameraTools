@@ -9,9 +9,9 @@ import java.util.List
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.jvm.JvmRecord
 
-/* Explicit host contracts live in the versioned hook classes. */
+/** ホストの型やメンバーの契約はバージョン別のフッククラスで定義する。 */
 object Reflect {
-    // ClassValue releases entries with the host class loader; no global loader retention.
+    // ClassValue を使い、ホストのクラスローダーと一緒にキャッシュを解放する。
     private val FIELDS: ClassValue<MutableMap<String?, Field?>?> =
         object : ClassValue<MutableMap<String?, Field?>?>() {
             override fun computeValue(type: Class<*>?): MutableMap<String?, Field?>? {

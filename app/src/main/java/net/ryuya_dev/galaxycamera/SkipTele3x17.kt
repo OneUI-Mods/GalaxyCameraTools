@@ -18,7 +18,6 @@ internal class SkipTele3x17(
     private val isMacroActive: () -> Boolean,
 ) {
     fun install() {
-        if (!UltraTeleDeviceSupport.isSupported(rt.context)) return
         val maker = DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, rt.loader)
         val policyKey = Key(SPECIAL_IMAGE_QUALITY_POLICY_KEY, CameraMetadataTypes.long)
         val rangeSensorKey = Key(RANGE_SENSOR_MODE_KEY, CameraMetadataTypes.integer)
@@ -48,30 +47,26 @@ internal class SkipTele3x17(
                 }
             },
         )
-        // セッション作成後に純正が個別に設定を書き戻しても、マクロ中は測距を止めない。
-        ModernHook.findAndHookMethod(
-            maker, "setPublicSetting", Key::class.java, Any::class.java,
-            object : ModernHook.Callback() {
-                override fun beforeHookedMethod(param: ModernHook.Param) {
-                    val key = param.args[0]
-                    if (isRangeSensorModeKey(key)) {
-                        if (!rt.guard.allowed() || !isMacroActive() || param.args[1] == RANGE_SENSOR_MODE_ENABLED) return
-                        rt.guard.arm()
-                        param.args[1] = RANGE_SENSOR_MODE_ENABLED
-                        return
-                    }
-                    if (!isPolicyKey(key) || !rt.guard.allowed()) return
-                    val skipTele3x = rt.enabled(ConfigProvider.SKIP_TELE_3X)
-                    val macroActive = isMacroActive()
-                    if (!skipTele3x && !macroActive) return
-                    val current = param.args[1] as? Long
-                    val newVal = applySpecialImageQualityPolicy(current, skipTele3x, macroActive)
-                    if (current == newVal) return
-                    rt.guard.arm()
-                    param.args[1] = newVal
-                    ModernHook.log("Public skip3x=$skipTele3x macro=$macroActive policy=0x${newVal.toString(16)}")
-                }
-            },
-        )
+    }
+
+    /** 純正が個別に設定を書き戻しても、マクロ中は測距を止めない。 */
+    fun overrideSetting(param: ModernHook.Param) {
+        val key = param.args[0]
+        if (isRangeSensorModeKey(key)) {
+            if (!rt.guard.allowed() || !isMacroActive() || param.args[1] == RANGE_SENSOR_MODE_ENABLED) return
+            rt.guard.arm()
+            param.args[1] = RANGE_SENSOR_MODE_ENABLED
+            return
+        }
+        if (!isPolicyKey(key) || !rt.guard.allowed()) return
+        val skipTele3x = rt.enabled(ConfigProvider.SKIP_TELE_3X)
+        val macroActive = isMacroActive()
+        if (!skipTele3x && !macroActive) return
+        val current = param.args[1] as? Long
+        val newVal = applySpecialImageQualityPolicy(current, skipTele3x, macroActive)
+        if (current == newVal) return
+        rt.guard.arm()
+        param.args[1] = newVal
+        ModernHook.log("Public skip3x=$skipTele3x macro=$macroActive policy=0x${newVal.toString(16)}")
     }
 }

@@ -2,7 +2,6 @@ package net.ryuya_dev.galaxycamera
 
 import android.app.Activity
 import android.hardware.camera2.CaptureRequest
-import android.hardware.camera2.CaptureRequest.Key
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
@@ -11,12 +10,12 @@ import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import kotlin.math.log
 
-/* Receives flashlight requests inside Camera, which owns the active camera device. */
+/** 撮影中のカメラ側でライト操作を受け取る。 */
 class CameraPanelLight17(runtime: HostRuntime) {
     private val runtime: HostRuntime
     private var activity: WeakReference<Activity?> = WeakReference<Activity?>(null)
     private var resumed: Boolean = false
-    private var torchEnabled: Boolean = false
+    @Volatile private var torchEnabled: Boolean = false
     private var lastCommandId: Long = 0
     private var changeTorch: Method? = null
     private val heartbeat: Runnable = Runnable { this.publishAndSchedule() }
@@ -58,26 +57,6 @@ class CameraPanelLight17(runtime: HostRuntime) {
                 }
             },
         )
-        // Native mode changes may reset the flash. Keep an explicit Quick Panel torch
-        // request until OFF or leaving Camera; saved Photo/Video flash options are untouched.
-        val maker =
-            DexSymbols.findClass(
-                "com.samsung.android.camera.core2.maker.MakerBase",
-                false,
-                runtime.loader,
-            )
-        ModernHook.findAndHookMethod(
-            maker,
-            "setPublicSetting",
-            Key::class.java,
-            Any::class.java,
-            object : ModernHook.Callback() {
-                override fun beforeHookedMethod(call: ModernHook.Param) {
-                    if (torchEnabled && CaptureRequest.FLASH_MODE == call.args[0])
-                        call.args[1] = CaptureRequest.FLASH_MODE_TORCH
-                }
-            },
-        )
         runtime.observe(requireNotNull(CameraLightRelay.COMMAND_URI), ::receiveRequest)
         runtime.onReloadReady { !resumed && !torchEnabled }
         runtime.onChanged(
@@ -86,6 +65,13 @@ class CameraPanelLight17(runtime: HostRuntime) {
                 publishAndSchedule()
             },
         )
+    }
+
+    /** 撮影モードが変わっても、パネルから明示的に点灯したライトを維持する。 */
+    internal fun overrideSetting(call: ModernHook.Param) {
+        if (torchEnabled && CaptureRequest.FLASH_MODE == call.args[0]) {
+            call.args[1] = CaptureRequest.FLASH_MODE_TORCH
+        }
     }
 
     @Throws(ReflectiveOperationException::class)

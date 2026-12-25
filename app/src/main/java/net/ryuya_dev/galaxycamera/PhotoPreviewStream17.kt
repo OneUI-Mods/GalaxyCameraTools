@@ -9,7 +9,7 @@ import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.log
 
-/* Changes the producer buffer before the stock preview surface and session are configured. */
+/** 純正のプレビュー用サーフェスとセッションを構成する前に、出力バッファのサイズを変更する。 */
 class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
     private val runtime: HostRuntime
     private val camera: CameraHooks17
@@ -42,7 +42,7 @@ class PhotoPreviewStream17(runtime: HostRuntime, camera: CameraHooks17) {
                 resolution,
             )!!,
         )
-        // Photo's deferred-surface profile otherwise replaces the chosen dimensions with 1920x1440.
+        // 写真モードの遅延サーフェス設定で、選択したサイズが 1920×1440 に戻るのを防ぐ。
         ModernHook.findAndHookMethod(
             DexSymbols.findClass("gd.i", false, runtime.loader),
             "p",

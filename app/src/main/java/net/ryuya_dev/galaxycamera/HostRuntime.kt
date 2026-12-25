@@ -11,6 +11,7 @@ import android.net.Uri
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import android.os.Process
+import net.ryuya_dev.galaxycamera.compat.DexRuntimeCache
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
@@ -57,7 +58,7 @@ class HostRuntime(c: Context, l: ClassLoader) {
     fun prepareRetirement(save: () -> Unit): Boolean {
         if (!workerActivity.tryLock()) return false
         return try {
-            if (!readiness.all { it() }) return false
+            if (!DexRuntimeCache.canRetire() || !readiness.all { it() }) return false
             save()
             retired = true
             true
@@ -78,6 +79,7 @@ class HostRuntime(c: Context, l: ClassLoader) {
         changed.clear()
         cleanup.asReversed().forEach { runCatching(it) }
         cleanup.clear()
+        guard.retire()
     }
     private val retries = ConfigurationRetries()
     private val retry = Runnable { load() }
@@ -114,13 +116,13 @@ class HostRuntime(c: Context, l: ClassLoader) {
             val resetToken = b.getString("reset", "")
             guard.reset(resetToken)
             CrashGuard.syncStartupResetEpoch(context, resetToken)
-            available = true
-            worker.removeCallbacks(retry)
-            retries.succeeded()
             if (!observing) {
                 observe(requireNotNull(ConfigProvider.URI), ::load)
                 observing = true
             }
+            worker.removeCallbacks(retry)
+            retries.succeeded()
+            available = true
             for (listener in changed) main.post(listener!!)
             if (!lastStatus.isEmpty()) sendStatus(lastStatus)
         } catch (e: RuntimeException) {

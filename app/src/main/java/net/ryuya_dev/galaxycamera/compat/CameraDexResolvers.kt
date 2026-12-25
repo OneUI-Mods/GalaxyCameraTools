@@ -3,7 +3,7 @@ package net.ryuya_dev.galaxycamera.compat
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
-import net.ryuya_dev.galaxycamera.BackgroundExecutors
+import java.util.concurrent.RejectedExecutionException
 import net.ryuya_dev.galaxycamera.MacroModePolicy
 import net.ryuya_dev.galaxycamera.ModernHook
 import org.luckypray.dexkit.DexKitBridge
@@ -29,60 +29,53 @@ internal object CameraDexResolvers {
         val proSettingListenerClass: String?,
     )
 
-    /**
-     * ユニットテストからも検証可能なインメモリ＋オフメイン解決コントローラ。
-     * メインスレッド上のキャッシュミス時は同期スキャンを行わずワーカーへ委譲する。
-     */
-    internal class OffMainResolver<T>(
+    /** 同一機能への同時要求をまとめ、メインスレッドからの解析だけをワーカーへ委譲する。 */
+    internal class OffMainResolver<T : Any>(
         private val worker: Executor,
         private val isMainThread: () -> Boolean,
     ) {
         private val cache = ConcurrentHashMap<String, T>()
         private val inFlight = ConcurrentHashMap.newKeySet<String>()
+        @Volatile private var retired = false
 
-        /**
-         * インメモリキャッシュ → 永続キャッシュ（[peekCached]）の順に参照し、
-         * ミス時はメインスレッドをブロックせず [worker] 上で [scanAndStore] を実行する。
-         */
-        fun resolve(
-            key: String,
-            peekCached: () -> T?,
-            scanAndStore: () -> T?,
-        ): T? {
-            cache[key]?.let { return it }
-            val cached = peekCached()
-            if (cached != null) {
-                cache[key] = cached
-                return cached
-            }
-            if (isMainThread()) {
-                if (inFlight.add(key)) {
-                    worker.execute {
-                        try {
-                            scanAndStore()?.let { cache[key] = it }
-                        } finally {
-                            inFlight.remove(key)
-                        }
-                    }
-                }
-                return null
-            }
-            return scanAndStore()?.also { cache[key] = it }
-        }
+        fun canRetire(): Boolean = inFlight.isEmpty()
 
-        /** キャッシュをクリアする（テスト用）。 */
-        fun clear() {
+        @Synchronized
+        fun retire() {
+            retired = true
             cache.clear()
             inFlight.clear()
         }
-    }
 
-    private val previewCallbackCache = ConcurrentHashMap<String, PreviewCallbackBindings>()
-    private val expertRawProCache = ConcurrentHashMap<String, ExpertRawProBindings>()
-    private val scheduledPreview = ConcurrentHashMap.newKeySet<String>()
-    private val scheduledExpertRaw = ConcurrentHashMap.newKeySet<String>()
-    private val fallbackWorker: Executor by lazy {
-        BackgroundExecutors.serial("CameraDexResolver", daemon = true)
+        fun resolve(key: String, peekCached: () -> T?, scanAndStore: () -> T?): T? {
+            synchronized(this) {
+                if (retired) return null
+                cache[key]?.let { return it }
+                if (!inFlight.add(key)) return null
+            }
+            fun remember(value: T?): T? = synchronized(this) {
+                if (retired) null else value?.also { cache[key] = it }
+            }
+
+            var scheduled = false
+            try {
+                peekCached()?.let { return remember(it) }
+                if (!isMainThread()) return remember(scanAndStore())
+                worker.execute {
+                    try {
+                        if (!retired) remember(scanAndStore())
+                    } finally {
+                        inFlight.remove(key)
+                    }
+                }
+                scheduled = true
+                return null
+            } catch (_: RejectedExecutionException) {
+                return null
+            } finally {
+                if (!scheduled) inFlight.remove(key)
+            }
+        }
     }
 
     /** 17.0.00.43 の検証済みシンボル。異なる世代の探索結果とは混ぜない。 */
@@ -250,9 +243,7 @@ internal object CameraDexResolvers {
     /** 機能: `camera-preview-callback-v1` (SamsungCamera.apk) */
     fun resolvePreviewCallback(): PreviewCallbackBindings? {
         val apk = DexRuntimeCache.hostApkPath() ?: return null
-        // CameraHooks17 と FlashFocus17 からの重複呼び出しはインメモリキャッシュで吸収する。
-        previewCallbackCache[apk]?.let { return it }
-        if (apk in scheduledPreview) return null
+        // 同時要求の集約もキャッシュも DexRuntimeCache だけで管理する。
         val map =
             DexRuntimeCache.queryOffMain(apk, "camera-preview-callback-v1") { bridge ->
                 val callback = bridge.findClass {
@@ -274,23 +265,13 @@ internal object CameraDexResolvers {
                 ModernHook.log("CAMERA_PREVIEW_CALLBACK_DEXKIT resolved=$callback")
                 mapOf("callback" to callback)
             }
-        if (map == null) {
-            // 同一プロセス内での連続呼び出しが二重に Binder 照会しないよう一時マークする。
-            if (scheduledPreview.add(apk)) {
-                fallbackWorker.execute { scheduledPreview.remove(apk) }
-            }
-            return null
-        }
-        return PreviewCallbackBindings(callbackClass = map["callback"]).also {
-            previewCallbackCache[apk] = it
-        }
+            ?: return null
+        return PreviewCallbackBindings(callbackClass = map["callback"])
     }
 
     /** 機能: `expertraw-pro-v1` (Expert RAW APK) */
     fun resolveExpertRawPro(): ExpertRawProBindings? {
         val apk = DexRuntimeCache.hostApkPath() ?: return null
-        expertRawProCache[apk]?.let { return it }
-        if (apk in scheduledExpertRaw) return null
         val map =
             DexRuntimeCache.queryOffMain(apk, "expertraw-pro-v1") { bridge ->
                 val base = "com.samsung.android.app.galaxyraw."
@@ -325,17 +306,10 @@ internal object CameraDexResolvers {
                     "listener" to listenerClass,
                 )
             }
-        if (map == null) {
-            if (scheduledExpertRaw.add(apk)) {
-                fallbackWorker.execute { scheduledExpertRaw.remove(apk) }
-            }
-            return null
-        }
+            ?: return null
         return ExpertRawProBindings(
             settingConsumerLambda = map["lambda"],
             proSettingListenerClass = map["listener"],
-        ).also {
-            expertRawProCache[apk] = it
-        }
+        )
     }
 }

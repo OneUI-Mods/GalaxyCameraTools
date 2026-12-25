@@ -10,7 +10,7 @@ import android.os.Trace
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 import java.lang.reflect.Modifier
 
-/** Removes empty registrations from Samsung Camera's foreground lifecycle observer. */
+/** カメラが前面に戻るとき、空のフィルターによる受信登録だけを省く。 */
 internal class CameraResumeReceivers(private val runtime: HostRuntime) {
     fun install(camera: Class<*>) {
         val observer = DexSymbols.findClass("w7.j", false, runtime.loader)
@@ -29,7 +29,7 @@ internal class CameraResumeReceivers(private val runtime: HostRuntime) {
             wrapper.getDeclaredMethod("registerReceiver", *parameters, Int::class.javaPrimitiveType),
         )
         check(registerReceiver.all { it.returnType == Intent::class.java && !Modifier.isStatic(it.modifiers) })
-        // The scope is the stock observer on the camera's main thread, never another caller.
+        // カメラのメインスレッドで純正の監視処理を実行している間だけ有効にする。
         val registeringFor = ThreadLocal<Activity>()
         val registrations = ArrayList<ModernHook.Handle>(3)
         try {
@@ -62,9 +62,8 @@ internal class CameraResumeReceivers(private val runtime: HostRuntime) {
                         filter.countDataAuthorities() == 0 && filter.countDataPaths() == 0 &&
                         filter.countDataSchemeSpecificParts() == 0
                     ) {
-                        // The resolver has no action, MIME type or scheme under which to index
-                        // this filter. Filters containing real shutdown, Knox and camera events
-                        // still take the stock path, including all of their original flags.
+                        // 空のフィルターには登録対象のイベントがない。シャットダウン、Knox、カメラのイベントは
+                        // 指定済みのフラグを含めて純正の登録処理に任せる。
                         return@aroundMethod null
                     }
                     chain.proceed()

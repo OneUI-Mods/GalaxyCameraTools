@@ -8,7 +8,23 @@ import java.util.Arrays
 import java.util.Comparator
 import java.util.function.ToIntFunction
 
-/* Enables existing Samsung 120 fps pipelines in normal video, without inventing sensor modes. */
+/** メインスレッドへの予約を一つにまとめ、実行時には最後の読み取りだけを採用する。 */
+internal class VideoRestoreQueue(private val post: (Runnable) -> Boolean) {
+    private var latest: (() -> Unit)? = null
+    private val drain = Runnable {
+        val action = synchronized(this) { latest.also { latest = null } }
+        action?.invoke()
+    }
+
+    @Synchronized
+    fun schedule(expected: Int, read: () -> Int?, restore: () -> Unit) {
+        val pending = latest != null
+        latest = { if (read() == expected) restore() }
+        if (!pending && !post(drain)) latest = null
+    }
+}
+
+/** 通常動画から純正の 120 fps 撮影経路を使う。 */
 class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
     private val rt: HostRuntime
     private val camera: CameraHooks17
@@ -19,6 +35,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
     private var uhd: Any? = null
     private var uhdCommand: Any? = null
     private var backSetting: Any? = null
+    private val restores = VideoRestoreQueue(runtime.main::post)
     private val rawSelection: ThreadLocal<Boolean?> = ThreadLocal<Boolean?>()
 
     init {
@@ -52,8 +69,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                 }
             },
         )
-        // Normalize a saved module-only choice before native session setup reads it.
-        // onResume alone runs too late: engine initialization already consumed it.
+        // onResume より先に始まるセッション初期化にも、解除後の解像度を渡す。
         ModernHook.findAndHookMethod(
             DexSymbols.findClass("vc.j", false, l),
             "d",
@@ -84,20 +100,32 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                             return
                         val fallback = Reflect.value(resolution, name.replace("_120FPS", ""))
                         val value: Int = Reflect.call(fallback!!, "e") as Int
+                        val previous = p.getResult() as Int
+                        val settings = checkNotNull(p.thisObject)
                         p.setResult(value)
-                        val settings = p.thisObject
-                        rt.main.post(
-                            Runnable {
-                                if (rt.configured(ConfigProvider.VIDEO) || camera.busy())
-                                    return@Runnable
+                        restores.schedule(
+                            previous,
+                            read = {
+                                if (rt.isRetired || !rt.available() || !rt.guard.allowed() ||
+                                    rt.configured(ConfigProvider.VIDEO) || camera.busy()
+                                ) null else {
+                                    rawSelection.set(true)
+                                    try {
+                                        Reflect.method(settings.javaClass, "d", setting)!!
+                                            .invoke(settings, backSetting) as Int
+                                    } catch (error: Throwable) {
+                                        rt.fail(error)
+                                        null
+                                    } finally {
+                                        rawSelection.remove()
+                                    }
+                                }
+                            },
+                            restore = {
                                 rawSelection.set(true)
                                 try {
-                                    Reflect.method(
-                                            settings!!.javaClass,
-                                            "V",
-                                            Int::class.javaPrimitiveType,
-                                            setting,
-                                        )!!
+                                    rt.guard.arm()
+                                    Reflect.method(settings.javaClass, "V", Int::class.javaPrimitiveType, setting)!!
                                         .invoke(settings, value, backSetting)
                                     rt.report("VIDEO: disabled; restored native 30 fps selection")
                                 } catch (error: Throwable) {
@@ -105,7 +133,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                                 } finally {
                                     rawSelection.remove()
                                 }
-                            }
+                            },
                         )
                     } catch (error: Throwable) {
                         rt.fail(error)
@@ -121,8 +149,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                 false,
                 l,
             )
-        // Use the same high-speed request scheduler as native Pro Video at 120 fps.
-        // Selecting the class here also lets Samsung replace it when returning to 30/60.
+        // 120 fps ではプロ動画のスケジューラを使い、30/60 fps に戻ると純正側で入れ替える。
         ModernHook.findAndHookMethod(
             DexSymbols.findClass("u8.g", false, l),
             "b",
@@ -152,9 +179,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                 }
             },
         )
-        // The normal-video presenter unconditionally adds a JPEG snapshot stream.
-        // Clear only that stream after its native preparation at 120 fps; returning
-        // null from the size utility would break the presenter's own calculations.
+        // サイズ計算は純正に任せ、120 fps での準備後に静止画ストリームだけを外す。
         ModernHook.findAndHookMethod(
             DexSymbols.findClass("re.e", false, l),
             "Y0",
@@ -280,8 +305,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
                 }
             },
         )
-        // A previously saved UHD120 setting remains displayable after the switch is OFF.
-        // This mapping does not add the option to the disabled menu or bypass validation.
+        // 解除後も保存済みの UHD120 は表示できるよう、表示用の対応だけを残す。
         ModernHook.findAndHookMethod(
             commandMap,
             "b",
@@ -316,7 +340,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
         rt.onChanged(
             Runnable {
                 try {
-                    // Normal-video caches are separate from photo / Pro / slow-motion lists.
+                    // 通常動画のキャッシュは写真・プロ・スローモーションとは独立している。
                     for (contract in
                         arrayOf<Array<String?>?>(
                             arrayOf<String?>("a", "s"),
@@ -335,8 +359,7 @@ class VideoModes17(runtime: HostRuntime, hooks: CameraHooks17) {
 
     @Throws(Exception::class)
     private fun supported(value: Any): Boolean {
-        // These two choices have complete normal-mode command mappings. Other
-        // native Pro aspect ratios must not enter the normal menu without one.
+        // 通常動画でコマンドが揃う二つの解像度だけを追加する。
         if (
             !java.util.Set.of<String?>("RESOLUTION_3840X2160_120FPS", "RESOLUTION_1920X1080_120FPS")
                 .contains(value.toString())

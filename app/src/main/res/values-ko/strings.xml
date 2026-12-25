@@ -60,6 +60,7 @@
   <string name="companion_version_code">버전 코드 %1$d</string>
   <string name="companion_update_available">업데이트 가능(%1$s)</string>
   <string name="companion_pending">설치가 완료되었습니다. 기기를 다시 시작하면 변경 사항이 적용됩니다.</string>
+  <string name="companion_registration_failed">카메라 서비스를 두 번 다시 시작한 후에도 카메라가 등록되지 않았습니다. 기기를 다시 시작하세요.</string>
   <string name="companion_boot_timeout">기기 시작 대기 시간이 초과되어 보조 모듈이 적용되지 않았습니다. 기기를 다시 시작하거나 보조 모듈을 다시 설치하세요.</string>
   <string name="companion_pending_mount">기기가 시작되는 동안 보조 모듈의 마운트가 완료되기를 기다리고 있습니다.</string>
   <string name="companion_mount_failed">마운트하지 못했습니다. 루트 관리 앱에서 마운트 설정을 확인하세요.</string>

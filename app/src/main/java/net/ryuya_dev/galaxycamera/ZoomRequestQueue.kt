@@ -4,7 +4,7 @@ import java.util.concurrent.Executor
 import java.util.function.Consumer
 import kotlin.jvm.Synchronized
 
-/* Keeps one outstanding camera update and replaces its value instead of building a backlog. */
+/** 未反映の要求は一件にまとめ、投稿拒否時は一度だけ失敗を通知する。 */
 class ZoomRequestQueue(
     executor: Executor,
     writer: ZoomRequestQueue.Writer,
@@ -41,13 +41,30 @@ class ZoomRequestQueue(
         finishRequested = finish
         if (!scheduled) {
             scheduled = true
-            executor.execute(drainTask)
+            scheduleDrain()
         }
     }
 
     @Synchronized
     fun cancel() {
         cancelled = true
+        scheduled = false
+    }
+
+    private fun scheduleDrain() {
+        try {
+            executor.execute(drainTask)
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            if (cancelled) return
+            cancel()
+            failed.accept(error)
+        }
+    }
+
+    companion object {
+        internal fun postingExecutor(post: (Runnable) -> Boolean) = Executor { task ->
+            if (!post(task)) throw java.util.concurrent.RejectedExecutionException("Zoom handler stopped")
+        }
     }
 
     private fun drain() {
@@ -63,7 +80,7 @@ class ZoomRequestQueue(
         } catch (error: Exception) {
             synchronized(this) {
                 if (cancelled) return
-                cancelled = true
+                cancel()
             }
             failed.accept(error)
             return
@@ -72,7 +89,7 @@ class ZoomRequestQueue(
         synchronized(this) {
             if (cancelled) return
             if (version != revision) {
-                executor.execute(drainTask)
+                scheduleDrain()
                 return
             }
             scheduled = false

@@ -11,7 +11,7 @@ internal data class CompanionStage(
 
 internal enum class CompanionState {
     ACTIVE, UPDATE_AVAILABLE, PENDING_REBOOT, NO_METAMODULE, MOUNT_FAILED, PATCH_FAILED,
-    BOOT_TIMEOUT, PENDING_MOUNT, STOCK_ACTIVE, NOT_INSTALLED,
+    BOOT_TIMEOUT, REGISTRATION_FAILED, PENDING_MOUNT, STOCK_ACTIVE, NOT_INSTALLED,
 }
 
 /** 再起動前は旧版のプロパティが残るため、導入済みの更新を最優先する。 */
@@ -41,6 +41,7 @@ internal object CompanionStatus {
             // 同梱版は起動待ちのタイムアウトをマウント失敗の詳細として記録する。
             state == "boot_timeout" || (state == "mount_failed" && props[PROCESS] == "boot_timeout") ->
                 CompanionState.BOOT_TIMEOUT
+            state == "registration_failed" -> CompanionState.REGISTRATION_FAILED
             state == "mount_failed" -> CompanionState.MOUNT_FAILED
             state == "patch_failed" -> CompanionState.PATCH_FAILED
             state == "pending_mount" -> CompanionState.PENDING_MOUNT

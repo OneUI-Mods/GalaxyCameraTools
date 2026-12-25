@@ -20,37 +20,36 @@ class GenerationStore(
     private val claimTimeoutMs: Long = DEFAULT_CLAIM_TIMEOUT_MS,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    // 世代をまたぐ削除でも同じロックを使い、書き込み中の一時ファイルとロックを保護する。
+    private val directoryLock = locks.computeIfAbsent(directory.absolutePath) { Any() }
+
     /** キャッシュに保存される探索結果。 */
     data class Result(val state: String, val bindings: Map<String, String?> = emptyMap())
 
     /** 既存の完了済みキャッシュのみを読み取る。未完了や一時失敗は null を返す。 */
-    fun readExisting(generation: String): Result? {
+    fun readExisting(generation: String): Result? = synchronized(directoryLock) {
         val file = File(directory, digest(generation) + ".bin")
         if (!file.exists()) return null
         val result = read(file)
         if (result.state == "native-unavailable") return null
         if (result.state == "interrupted" && retryAttempts(result) < MAX_RETRY_ATTEMPTS) return null
-        return if (result.state == "interrupted") Result("interrupted") else result
+        if (result.state == "interrupted") Result("interrupted") else result
     }
 
-    private fun <T> locked(generation: String, block: (File) -> T): T {
+    private fun <T> locked(generation: String, block: (File) -> T): T = synchronized(directoryLock) {
         // 他プロセスが同時にディレクトリを作成した場合に mkdirs が false を返すことがあるため再確認する。
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
             "Cache directory unavailable"
         }
         val key = digest(generation)
-        return synchronized(
-            locks.computeIfAbsent(File(directory, "$key.bin").absolutePath) { Any() },
-        ) {
-            FileChannel.open(
-                    File(directory, "$key.lock").toPath(),
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE,
-                )
-                .use { channel ->
-                    channel.lock().use { block(File(directory, "$key.bin")) }
-                }
-        }
+        FileChannel.open(
+                File(directory, "$key.lock").toPath(),
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
+            )
+            .use { channel ->
+                channel.lock().use { block(File(directory, "$key.bin")) }
+            }
     }
 
     /**
@@ -58,6 +57,14 @@ class GenerationStore(
      * `LinkageError` 発生時は結果を永久固定せず、次回の再試行を許容する。
      */
     fun readOrExplore(generation: String, explore: () -> Map<String, String?>): Result =
+        try {
+            exploreLocked(generation, explore)
+        } catch (_: Exception) {
+            // 中断マーカーの作成や結果の置換にも失敗し得る。次の起動時には再試行できる。
+            Result("failed")
+        }
+
+    private fun exploreLocked(generation: String, explore: () -> Map<String, String?>): Result =
         locked(generation) { file ->
             var attempts = 0
             if (file.exists()) {
@@ -146,7 +153,7 @@ class GenerationStore(
     /** ホストプロセスでの探索完了結果を保存する。失効または別クレームからの上書きは拒否する。 */
     fun finishExternal(generation: String, token: String, result: Result): Boolean =
         locked(generation) { file ->
-            require(result.state in setOf("ready", "failed", "native-unavailable"))
+            require(result.state in setOf("ready", "failed", "corrupt", "native-unavailable"))
             if (!file.exists()) return@locked false
             val current = read(file)
             if (current.state != "interrupted" || current.bindings[KEY_CLAIM] != token) {
@@ -173,7 +180,7 @@ class GenerationStore(
         }
 
     /** 指定ダイジェスト集合以外の旧世代キャッシュファイル（`.bin` / `.lock` / `.tmp`）を削除する。 */
-    fun pruneExcept(keepDigests: Set<String>) {
+    fun pruneExcept(keepDigests: Set<String>): Unit = synchronized(directoryLock) {
         val entries = directory.listFiles() ?: return
         for (entry in entries) {
             if (!entry.isFile) continue
@@ -192,7 +199,7 @@ class GenerationStore(
     }
 
     /** 複数ルールが同居するディレクトリで、最新 [maxEntries] 件を超える旧世代ファイルを掃除する。 */
-    fun pruneExcess(keepDigest: String, maxEntries: Int = 8) {
+    fun pruneExcess(keepDigest: String, maxEntries: Int = 8): Unit = synchronized(directoryLock) {
         val bins =
             directory.listFiles { file -> file.isFile && file.name.endsWith(".bin") }?.toList()
                 ?: return
@@ -206,10 +213,11 @@ class GenerationStore(
     }
 
     /** 保存済みキャッシュをすべて削除し、手動リセット等による再探索を可能にする。 */
-    fun clear() {
-        val entries = directory.listFiles() ?: return
+    fun clear(): Unit = synchronized(directoryLock) {
+        if (!directory.exists()) return
+        val entries = checkNotNull(directory.listFiles())
         for (entry in entries) {
-            if (entry.isFile) runCatching { entry.delete() }
+            if (entry.isFile) Files.deleteIfExists(entry.toPath())
         }
     }
 
@@ -227,16 +235,20 @@ class GenerationStore(
     private fun write(file: File, result: Result) {
         val bytes = encode(result)
         val pending = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(pending).use { out ->
-            out.write(bytes)
-            out.fd.sync()
+        try {
+            FileOutputStream(pending).use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
+            Files.move(
+                pending.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } finally {
+            pending.delete()
         }
-        Files.move(
-            pending.toPath(),
-            file.toPath(),
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE,
-        )
     }
 
     companion object {
@@ -282,6 +294,13 @@ class GenerationStore(
                 }
                 .toByteArray()
 
+        fun decodeOrCorrupt(bytes: ByteArray): Result =
+            try {
+                decode(bytes)
+            } catch (_: Exception) {
+                Result("corrupt")
+            }
+
         fun decode(bytes: ByteArray): Result {
             require(bytes.size <= MAX_BYTES)
             // 解凍サイズを上限で制限して安全に読み取る（Java シリアライズは使用しない）。
@@ -300,7 +319,7 @@ class GenerationStore(
             return DataInputStream(ByteArrayInputStream(expanded)).use { input ->
                 require(input.readInt() == MAGIC)
                 val state = input.readUTF()
-                require(state in setOf("ready", "failed", "interrupted", "native-unavailable"))
+                require(state in setOf("ready", "failed", "corrupt", "interrupted", "native-unavailable"))
                 val count = input.readInt()
                 require(count in 0..40_000)
                 val map = linkedMapOf<String, String?>()

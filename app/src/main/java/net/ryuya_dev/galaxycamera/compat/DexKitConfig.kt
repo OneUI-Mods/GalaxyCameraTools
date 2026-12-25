@@ -1,12 +1,34 @@
 package net.ryuya_dev.galaxycamera.compat
 
-internal object DexKitConfig {
-    const val SCHEMA = 3
-    const val MODULE_ID = "net.ryuya_dev.galaxycamera"
-    val MODULE_VERSION
-        get() = net.ryuya_dev.galaxycamera.BuildConfig.VERSION_CODE
+import org.json.JSONObject
 
-    const val PROFILE_HASH = "587bc4d283aa5e846305d8a25da395f5c68650d83573c0136d540876cea939ae"
+/** 同じ APK 内でも、この単位で照合結果を独立に扱う。 */
+internal enum class HookFeature {
+    QUICK_PANEL, ASSISTANT, RAW_ANIMATION,
+    LENS_INDICATOR, PREVIEW_FPS, LIGHT_PREVIEW, MACRO, SKIP_TELE, ZOOM, VIDEO,
+    WIDE_LIGHT, FLASH_FOCUS, PANEL_LIGHT;
+
+    val proofKey: String get() = "P:feature:$name"
+}
+
+internal object DexKitConfig {
+    const val SCHEMA = 4
+    const val MODULE_ID = "net.ryuya_dev.galaxycamera"
+    // リソース名の昇順に UTF-8 の内容を連結した SHA-256。
+    const val PROFILE_HASH = "9492dd0918dce054bcbb035cffc7b370ee9f645cce7f99fc1af2d1f2319f59e1"
+
+    fun resourcePath(sdk: Int, pkg: String): String {
+        require(sdk == 37 && pkg in PROFILE_PACKAGES[sdk].orEmpty())
+        return "oneui-dexkit/$sdk/$pkg.json"
+    }
+
+    fun loadProfile(sdk: Int, pkg: String): JSONObject {
+        val stream = requireNotNull(javaClass.classLoader!!.getResourceAsStream(resourcePath(sdk, pkg)))
+        return stream.bufferedReader().use { JSONObject(it.readText()) }.also {
+            require(it.getInt("sdk") == sdk && it.getString("package") == pkg)
+        }
+    }
+
     const val CAMERA_RESUME_PROOF = "P:cameraResumeObserver"
     const val CAMERA_RESUME_CLASS = "C:w7.j"
     const val SHUTTER_SOUND_FLAG = "SUPPORT_SHUTTER_SOUND_MENU"
@@ -17,9 +39,6 @@ internal object DexKitConfig {
     const val FORCE_SHUTTER_OWNER = "P:forceShutterOwner"
     const val FORCE_SHUTTER_GETTER = "P:forceShutterGetter"
     const val FORCED_SHUTTER_SETTING = "csc_pref_camera_forced_shuttersound_key"
-    val SHUTTER_MENU_BINDINGS =
-        setOf(SHUTTER_MENU_OWNER, SHUTTER_MENU_GETTER, SHUTTER_MENU_FLAG_TYPE,
-            SHUTTER_AUDIO_OWNER, FORCE_SHUTTER_OWNER, FORCE_SHUTTER_GETTER)
     // 初期ズームの設定キー型と書き込みメソッドを含まない旧キャッシュとは分ける。
     const val MACRO_MODE_RULE = "camera-macro-mode-v3"
     val FEATURE_PREFIXES = setOf<String>(
@@ -34,13 +53,7 @@ internal object DexKitConfig {
             "com.samsung.android.app.galaxyraw",
             "com.sec.android.app.camera",
         )
-    val HOSTS =
-        setOf(
-            "com.android.systemui",
-            "com.sec.android.app.camera",
-            "com.samsung.android.app.cameraassistant",
-            "com.samsung.android.app.galaxyraw",
-        )
+    val HOSTS = TARGETS
     val CLASSES_BY_TARGET =
         mapOf(
             "com.android.systemui" to
@@ -59,6 +72,10 @@ internal object DexKitConfig {
                     "androidx.preference.Preference",
                     "androidx.preference.Preference\$OnPreferenceChangeListener",
                     "androidx.preference.PreferenceCategory",
+                    "com.samsung.android.app.galaxyraw.GalaxyRaw",
+                    "com.samsung.android.app.galaxyraw.engine.CommonEngine",
+                    "com.samsung.android.app.galaxyraw.layer.previewanimation.PreviewAnimationLayerView",
+                    "com.samsung.android.app.galaxyraw.shootingmode.abstraction.AbstractShootingModePresenter",
                     "com.samsung.android.app.galaxyraw.core2.CamCapability",
                     "com.samsung.android.app.galaxyraw.core2.CamDevice",
                     "com.samsung.android.app.galaxyraw.core2.CamDevice\$CaptureState",
@@ -536,7 +553,7 @@ internal object DexKitConfig {
         )
     val KNOWN_VERSIONS =
         mapOf(
-            "com.android.systemui" to setOf(36L, 37L),
+            "com.android.systemui" to setOf(37L),
             "com.samsung.android.app.galaxyraw" to setOf(600208222L),
             "com.sec.android.app.camera" to setOf(1700043000L),
             "com.samsung.android.app.cameraassistant" to setOf(500007000L),

@@ -18,7 +18,7 @@ import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmStatic
 import kotlin.math.log
 
-/* Presents supported physical lenses through Android's native logical-camera output routing. */
+/** Android の論理カメラの出力先を切り替え、対応する物理レンズをアプリに提示する。 */
 class Camera2Unlock17(runtime: HostRuntime) {
     private val runtime: HostRuntime
     private val openingPhysicalLens: ThreadLocal<String?> = ThreadLocal<String?>()
@@ -96,8 +96,7 @@ class Camera2Unlock17(runtime: HostRuntime) {
                 }
             },
         )
-        // Keep the service-facing camera ID intact. Only the app's public device ID
-        // describes the selected physical lens; the native session still belongs to 0.
+        // アプリに見せる端末 ID だけを物理レンズに合わせ、カメラサービス側のセッションは ID 0 のままにする。
         ModernHook.findAndHookMethod(
             device,
             "getId",
@@ -111,8 +110,7 @@ class Camera2Unlock17(runtime: HostRuntime) {
                 }
             },
         )
-        // Android serializes the logical ID into every request. Keep that ID at 0
-        // while native builders are created; public getId() still names the selected lens.
+        // 各要求には論理 ID が記録されるため、ビルダーの生成中は 0 を使い、公開用の getId() で物理 ID を返す。
         ModernHook.findAndHookMethod(device, "close", object : ModernHook.Callback() {
             override fun afterHookedMethod(call: ModernHook.Param) {
                 if (!call.hasThrowable()) openedDevices?.remove(call.thisObject)
@@ -200,7 +198,7 @@ class Camera2Unlock17(runtime: HostRuntime) {
                             call.args[1] = outputs
                             ModernHook.log("Camera2 session routed to physical lens " + physical)
                         } catch (error: Throwable) {
-                            // Do not silently capture from a different lens if routing fails.
+                            // 出力先の切り替えに失敗した場合は、別のレンズで撮影しない。
                             (call.thisObject as CameraDevice).close()
                             runtime.fail(error)
                         }

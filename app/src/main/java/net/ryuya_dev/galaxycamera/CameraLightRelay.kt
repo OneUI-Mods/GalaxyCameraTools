@@ -6,11 +6,28 @@ import android.os.SystemClock
 import kotlin.jvm.JvmField
 import kotlin.jvm.Synchronized
 
-/* Ephemeral, caller-checked mailbox. No camera handle or arbitrary commands cross processes. */
+/** 更新前の有効期限を基準に、同じ状態で復帰した場合も通知する。 */
+internal class CameraLightLease {
+    private var available = false
+    private var updatedAt = 0L
+    var enabled = false
+        private set
+
+    fun active(now: Long) = available && now - updatedAt in 0L until 3_000L
+
+    fun update(nextAvailable: Boolean, requested: Boolean, now: Long): Boolean {
+        val nextEnabled = nextAvailable && requested
+        val changed = nextAvailable != available || nextEnabled != enabled || (nextAvailable && !active(now))
+        available = nextAvailable
+        enabled = nextEnabled
+        updatedAt = now
+        return changed
+    }
+}
+
+/** 呼び出し元を検証したライト操作だけを一時的に保持する。 */
 class CameraLightRelay {
-    private var available: Boolean = false
-    private var enabled: Boolean = false
-    private var updatedAt: Long = 0
+    private val lease = CameraLightLease()
     private var commandId: Long = 0
     private var commandedAt: Long = 0
     private var requestedEnabled: Boolean = false
@@ -20,11 +37,9 @@ class CameraLightRelay {
         val state = Bundle()
         state.putBoolean(
             "available",
-            optionEnabled &&
-                available &&
-                SystemClock.elapsedRealtime() - updatedAt < CameraLightRelay.LEASE_MILLIS,
+            optionEnabled && lease.active(SystemClock.elapsedRealtime()),
         )
-        state.putBoolean("enabled", enabled)
+        state.putBoolean("enabled", lease.enabled)
         state.putLong("command_id", commandId)
         state.putLong("commanded_at", commandedAt)
         state.putBoolean("requested_enabled", requestedEnabled)
@@ -32,15 +47,8 @@ class CameraLightRelay {
     }
 
     @Synchronized
-    fun update(state: Bundle): Boolean {
-        val nextAvailable = state.getBoolean("available")
-        val nextEnabled: Boolean = nextAvailable && state.getBoolean("enabled")
-        val changed: Boolean = nextAvailable != available || nextEnabled != enabled
-        available = nextAvailable
-        enabled = nextEnabled
-        updatedAt = SystemClock.elapsedRealtime()
-        return changed
-    }
+    fun update(state: Bundle): Boolean =
+        lease.update(state.getBoolean("available"), state.getBoolean("enabled"), SystemClock.elapsedRealtime())
 
     @Synchronized
     fun request(nextEnabled: Boolean, optionEnabled: Boolean): Boolean {
@@ -54,6 +62,5 @@ class CameraLightRelay {
     companion object {
         @JvmField val STATE_URI: Uri? = Uri.withAppendedPath(ConfigProvider.URI, "light_state")
         @JvmField val COMMAND_URI: Uri? = Uri.withAppendedPath(ConfigProvider.URI, "light_command")
-        private const val LEASE_MILLIS: Long = 3000
     }
 }

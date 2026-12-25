@@ -80,7 +80,7 @@ Features that need settings or saved analysis results initialize when you first 
 
 After updating a target app, open Galaxy Camera Tools first and let it finish preparing, then reopen the target app. No other OneUI Mods app is required.
 
-The module uses DexKit 2.3.0 to match classes, methods, and fields dynamically without a fixed list of firmware build numbers. It checks startup optimization and shutter sound controls independently. If analysis fails or cannot identify a unique match, the affected feature stays inactive. Compatibility with every OS or app update is not guaranteed.
+The module uses DexKit 2.3.1 to match classes, methods, and fields dynamically without a fixed list of firmware build numbers. It checks startup optimization and shutter sound controls independently. If analysis fails or cannot identify a unique match, the affected feature stays inactive. Compatibility with every OS or app update is not guaranteed.
 
 Galaxy Camera Tools groups analysis results by generation based on version and update information for the OS, module, and target app. It saves results in the app’s internal storage and caches them in memory at runtime to avoid repeating analysis when nothing has changed.
 

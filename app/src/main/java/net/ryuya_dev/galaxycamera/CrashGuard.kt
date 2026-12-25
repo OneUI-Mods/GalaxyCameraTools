@@ -31,6 +31,7 @@ class CrashGuard internal constructor(
     private val pidProvider: () -> Int,
     private val nowProvider: () -> Long,
     private val exitReasonsProvider: (previousPid: Int) -> List<ExitRecord>,
+    private val ownsExecutor: Boolean = false,
 ) {
     /** `ApplicationExitInfo` から抽出した終了情報（ユニットテスト注入用）。 */
     internal data class ExitRecord(
@@ -44,10 +45,12 @@ class CrashGuard internal constructor(
     @Volatile private var blocked: Boolean
     @Volatile private var resetEpoch: Long = 0L
     private var armedAt: Long = 0L
+    private var retired = false
 
     constructor(context: Context) : this(
         prefs = guardPreferences(context),
-        persistenceExecutor = sharedIoExecutor,
+        persistenceExecutor = BackgroundExecutors.serial("GalaxyCameraGuardIo", daemon = true),
+        ownsExecutor = true,
         moduleVersion = BuildConfig.VERSION_CODE,
         hostVersion =
             runCatching {
@@ -94,13 +97,12 @@ class CrashGuard internal constructor(
             prefs.edit().putString(KEY_FINGERPRINT, fingerprint).commit()
         }
         blocked = prefs.getBoolean(KEY_BLOCKED, false)
-        val now = nowProvider()
         val last = prefs.getLong(KEY_OPERATION, 0L)
         val previous = prefs.getInt(KEY_PID, -1)
-        if (previous != pidProvider() && previous > 0 && now - last >= 0 && now - last < 120_000L) {
+        if (previous != pidProvider() && previous > 0 && last > 0L) {
             for (exit in exitReasonsProvider(previous)) {
                 if (
-                    exit.timestamp < last ||
+                    !CrashWindow.afterOperation(last, exit.timestamp) ||
                         exit.timestamp <= prefs.getLong(KEY_CONSUMED, 0L)
                 ) {
                     continue
@@ -108,7 +110,7 @@ class CrashGuard internal constructor(
                 if (CrashWindow.isCountedCrash(exit.reason, exit.importance, exit.description)) {
                     val window =
                         CrashWindow.record(
-                            now,
+                            exit.timestamp,
                             prefs.getLong(KEY_WINDOW, 0L),
                             prefs.getInt(KEY_COUNT, 0),
                         )
@@ -162,6 +164,7 @@ class CrashGuard internal constructor(
      */
     @Synchronized
     fun arm() {
+        if (retired) return
         check(!blocked) { "Crash protection" }
         val now = nowProvider()
         if (armedAt != 0L && now >= armedAt && now - armedAt < ARM_DEBOUNCE_MS) return
@@ -171,6 +174,14 @@ class CrashGuard internal constructor(
         persistenceExecutor.execute {
             persistArmed(epoch, pid, now)
         }
+    }
+
+    /** 退役後の記録を防ぎ、テストなどから借りた実行先は停止しない。 */
+    @Synchronized
+    internal fun retire() {
+        retired = true
+        synchronized(persistLock) { resetEpoch++ }
+        if (ownsExecutor) (persistenceExecutor as java.util.concurrent.ExecutorService).shutdownNow()
     }
 
     private fun persistArmed(epoch: Long, pid: Int, operationTime: Long) {
@@ -238,9 +249,5 @@ class CrashGuard internal constructor(
         private const val KEY_CONSUMED = "consumed"
         private const val KEY_WINDOW = "window"
         private const val KEY_COUNT = "count"
-
-        private val sharedIoExecutor: Executor by lazy {
-            BackgroundExecutors.serial("GalaxyCameraGuardIo", daemon = true)
-        }
     }
 }

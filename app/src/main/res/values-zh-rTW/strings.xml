@@ -60,6 +60,7 @@
   <string name="companion_version_code">版本代碼 %1$d</string>
   <string name="companion_update_available">有可用更新（%1$s）</string>
   <string name="companion_pending">已安裝，請重新啟動裝置以套用變更。</string>
+  <string name="companion_registration_failed">相機服務重新啟動兩次後仍未偵測到相機。請重新啟動裝置。</string>
   <string name="companion_boot_timeout">等待裝置啟動完成時逾時，配套模組尚未生效。請重新啟動裝置或重新安裝配套模組。</string>
   <string name="companion_pending_mount">裝置啟動中，正在等待配套模組掛載完成。</string>
   <string name="companion_mount_failed">掛載失敗。請檢查 root 管理應用程式的掛載設定。</string>

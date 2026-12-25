@@ -11,6 +11,24 @@ import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
 
+/** 引数の読み取りは元のリストを参照し、最初の書き換え時だけ配列を確保する。 */
+class HookArguments(private val original: List<Any?>) : AbstractList<Any?>() {
+    internal var replacement: Array<Any?>? = null
+        private set
+
+    override val size: Int get() = original.size
+
+    override fun get(index: Int): Any? {
+        val copy = replacement
+        return if (copy == null) original[index] else copy[index]
+    }
+
+    operator fun set(index: Int, value: Any?) {
+        val copy = replacement ?: original.toTypedArray().also { replacement = it }
+        copy[index] = value
+    }
+}
+
 /** Xposed API 102 のインターセプターチェーンと最適化解除を管理する。 */
 object ModernHook {
     @Volatile private var module: XposedModule? = null
@@ -58,7 +76,7 @@ object ModernHook {
 
     @Synchronized
     internal fun retireDeoptSession() {
-        deoptSession?.retire()
+        deoptSession?.requestRetire()
         deoptSession = null
     }
 
@@ -105,6 +123,26 @@ object ModernHook {
         @Throws(Throwable::class) fun run(chain: XposedInterface.Chain): Any?
     }
 
+    private val registration = ThreadLocal<HookTransaction>()
+
+    /** 一機能の登録が途中で失敗した場合、その機能の登録分だけを取り消す。 */
+    internal fun registerFeature(name: String, install: () -> Unit): Boolean {
+        val transaction = HookTransaction()
+        check(registration.get() == null)
+        registration.set(transaction)
+        return try {
+            install()
+            transaction.commit()
+            true
+        } catch (error: Throwable) {
+            transaction.rollback()
+            log("Feature unavailable: $name (${error.javaClass.simpleName})")
+            false
+        } finally {
+            registration.remove()
+        }
+    }
+
     @JvmStatic
     fun aroundMethod(executable: Executable, around: Around): Handle {
         val handle =
@@ -112,8 +150,11 @@ object ModernHook {
                 .hook(executable)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain -> hotReloadGate.invoke(chain) { around.run(chain) } }
+        val active = java.util.concurrent.atomic.AtomicBoolean(true)
+        val installed = Handle { if (active.compareAndSet(true, false)) handle.unhook() }
+        registration.get()?.addCleanup(installed::unhook)
         if (executable is Method) deoptSession?.record(executable)
-        return Handle { handle.unhook() }
+        return installed
     }
 
     @JvmStatic
@@ -163,7 +204,7 @@ object ModernHook {
 
     class Param(chain: XposedInterface.Chain) {
         @JvmField val thisObject: Any? = chain.thisObject
-        @JvmField val args: Array<Any?> = chain.args.toTypedArray()
+        @JvmField val args = HookArguments(chain.args)
         private var result: Any? = null
         private var throwable: Throwable? = null
         private var returnEarly = false
@@ -189,7 +230,8 @@ object ModernHook {
         internal fun proceed(chain: XposedInterface.Chain) {
             if (returnEarly) return
             try {
-                result = chain.proceed(args)
+                val changed = args.replacement
+                result = if (changed == null) chain.proceed() else chain.proceed(changed)
             } catch (error: Throwable) {
                 throwable = error
             }

@@ -7,7 +7,7 @@ import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** App-side API 102 handshake. Hook configuration and scope stay on their existing paths. */
+/** アプリ側で API 102 のサービスに接続する。フック設定と適用範囲の管理は従来の経路を使う。 */
 object FrameworkServiceConnection {
     private const val TAG = "OneUIModsBinder"
     private val registered = AtomicBoolean()
@@ -22,8 +22,7 @@ object FrameworkServiceConnection {
         XposedServiceHelper.registerListener(
             object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
-                    // The listener can run inside Vector's provider.call. Return immediately;
-                    // remote metadata reads must not delay the daemon's delivery reply.
+                    // Vector のプロバイダ呼び出し中に通知されるため、メタデータの取得を別スレッドに移してすぐに戻る。
                     worker.execute {
                         try {
                             val api = service.apiVersion

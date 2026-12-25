@@ -1,6 +1,6 @@
 package net.ryuya_dev.galaxycamera
 
-/** Preserve pre-migration text behavior using Kotlin whitespace and Regex operations. */
+/** Kotlin の空白判定と正規表現で移行前の文字列処理を維持する。 */
 internal object TextCompatibility {
     private fun isWhitespace(char: Char): Boolean =
         char.isWhitespace() && char != '\u00a0' && char != '\u2007' && char != '\u202f'
@@ -10,7 +10,7 @@ internal object TextCompatibility {
     fun isBlank(value: CharSequence): Boolean = value.all { isWhitespace(it) }
 
     fun split(value: String, regex: String): Array<String> {
-        // Compile even for empty input so malformed expressions still fail as before.
+        // 空の入力でも正規表現をコンパイルし、不正な式は従来どおりエラーにする。
         val separator = Regex(regex)
         if (value.isEmpty()) return arrayOf("")
         val parts = separator.split(value)

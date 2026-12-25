@@ -1,21 +1,24 @@
-# Cached target discovery
+# DexKit の互換性判定とキャッシュ
 
-Each application contains its own DexKit 2.3.0 dependency, target profiles, provider and private cache. It works independently: neither OneUI Mods Manager, another module nor a shared companion service is needed. The provider is part of this APK and serves only that module’s authenticated hook-host processes; result reads and one-time feature commits validate the caller UID, fixed rule family and installed target paths. No network lookup or shared discovery database is used.
+GalaxyCameraTools は同梱の DexKit とアプリ専用のプロバイダで解析する。別のモジュールや外部サービスは不要。プロバイダは呼び出し元の UID と対象パッケージを照合し、機能別の探索ではインストール済み APK のパスと解析ルールも確認する。
 
-## Discovery lifetime
+## プロファイルの選択と照合
 
-The first application/provider launch prepares installed targets on a background worker. Each module/target generation has one durable attempt. Generation keys include the profile schema and digest, module version, Android SDK and build fingerprint, target version and update time, and base/split APK paths, lengths and modification times. Package replacement events prepare new generations without polling. An unchanged launch reads the cache without hashing the APK, loading DexKit or opening a native bridge. Host callbacks only use an immutable in-memory reflection index. Feature-specific call-graph queries use the same generation policy. Their files also live exclusively in this module application’s private files directory. The host obtains a one-time claim through the module’s provider, evaluates its fixed query, and returns only descriptors. A token prevents another/stale host from completing or replacing the claim. The host does not create cache folders in the launcher, SystemUI, shared storage or another application.
+- Android 15・16 ではカメラの起動処理とシャッター音設定を専用の条件で調べる。SystemUI 用のプロファイルは読み込まない。
+- Android 17 ではカメラ、Camera Assistant、Expert RAW、SystemUI のうち、要求元に対応する `app/src/main/resources/oneui-dexkit/37/<パッケージ名>.json` を必要時に読み込む。ホスト間の設定共有に別の APK の照合結果は必要ない。
+- APK のハッシュが異なる場合も、安定したクラス名とメンバーの型、特徴的な文字列、確定した所有者との関係などから候補を絞る。引数・戻り値・フィールドの型と static の区別を確認し、候補が一意に決まらない参照は未解決とする。
+- 各プロファイルの `contracts` に機能ごとの必須クラス・メソッド・フィールドを列挙する。未知の版では必要な参照がそろった機能だけを登録する。カメラの起動処理とシャッター音設定は独立して判定する。既知の版では確認済みの名前も使える。照合に成功しても、端末や OS による挙動の違いまでは保証できない。
 
-Failures, absent matches, native loading failure, corruption and interrupted searches are terminal for that generation. A claim is written before native exploration; file locks prevent duplicate concurrent attempts. Updating a module/target enables one new attempt. Clearing application storage explicitly resets the cache and settings. Never automatically delete a failed marker in a crash handler.
+## 解析結果の寿命
 
-## Proof and compatibility boundaries
+世代キーにはスキーマ、プロファイルのハッシュ、モジュールの版、SDK とビルド情報、対象アプリの版と更新時刻、ベース APK と split APK のパス・サイズ・更新時刻を含める。プロバイダは対象ごとに準備状態を管理し、同一世代の圧縮済み結果を再利用する。状態一覧を明示的に要求した場合は、その SDK の全対象を確認する。
 
-Android 16 and 17 profiles remain separate. APK hashes retain reviewed exact descriptors. On an unknown APK, resolution requires a unique semantic-string match, a meaningful unchanged class name with multiple matching method contracts, or a proven owner/type relationship. Methods also require parameter, return and static shapes; fields require types plus names or matched readers/writers. Ambiguous or missing bindings disable their feature. Aliases are scoped by APK and defining ClassLoader, not by an obfuscated name alone.
+解析・保存・圧縮が失敗した場合も待機を解除する。破損した結果は `corrupt` として返し、他の機能の解析を続ける。ネイティブライブラリの一時的な読み込み失敗は永続化せず、解析中断時の再試行回数には上限を設ける。ホスト側の機能別解析はトークンを取得してから行い、保存時に同じトークンを確認する。
 
-Unknown host versions wait asynchronously for preparation; profile preparation does not block the main thread. Existing attach-time call-graph contracts in Home Tweaks are evaluated once on their first component startup, then reused without native exploration. A failed proof retains the original application behavior. Existing model, SDK, firmware, resource and native-code guards remain. Exact application-version gates are lifted only when the complete recorded contract is proven. Discovery does not guarantee compatibility with arbitrary UI, resources, OS internals, native offsets, protocols or behavior changes.
+手動リセット時はリセット世代を進め、実行中の書き込みが終わってから同じ直列ワーカーで消去する。古い結果は再公開しない。ホットリロード時はネイティブ解析の実行中に退役せず、退役確定後に旧世代のワーカーを終了する。
 
-## Rebuilding and verification
+## 更新時の確認
 
-Run the repository's tests, lint, release build and license checks. Cache regression tests cover reuse, negative results, updates, concurrency, interruption, corruption and encoding. Offline tests additionally exercised real DexKit against renamed/ambiguous fixture APKs and the reviewed Android 16/17 APKs. Native arm64/x86_64 load segments use 16 KiB alignment. Tests do not establish future firmware behavior.
+プロファイルを変更したら、リソースのパス順に全ファイルのバイト列を連結して SHA-256 を計算し、`DexKitConfig.PROFILE_HASH` を更新する。`DexProfileTest` で対象・ハッシュ・必須参照・非完全一致の判定を、`BindingCacheTest` で失敗通知やリセットの競合を確認する。実機での動作確認には対象アプリとファームウェアの版も記録する。検証用 APK や個人データはプロファイルに含めない。
 
-Profiles contain bounded selectors and signatures, not APKs, credentials, application databases, ROM images or user content. The external update-resilience test suite and local device evidence must remain separate from distribution. See [dependency licensing and replacement](dexkit-licensing.md).
+[依存ライブラリのライセンスと差し替え方法](dexkit-licensing.md)

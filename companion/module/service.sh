@@ -231,6 +231,8 @@ if [ -n "$outdated" ]; then
             restart_process "$pid" unregistered
         done
         wait_for_provider
+        # プロセスの復帰だけでは、カメラの再登録まで完了したとは限らない。
+        camera_devices_missing && fail_hal registration_failed no_devices
     fi
     proc_state=restarted_ready
     for pid in $providers; do

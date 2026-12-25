@@ -2,7 +2,7 @@ package net.ryuya_dev.galaxycamera
 
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
 
-/* Enables Samsung's existing ultra-wide light path without changing saved camera preferences. */
+/** 保存済みの設定を変えずに、超広角レンズで純正のライト機能を使えるようにする。 */
 class UltraWideLight17(runtime: HostRuntime) {
     private val rt: HostRuntime
 

@@ -21,6 +21,7 @@ import android.util.Range
 import android.util.Size
 import net.ryuya_dev.galaxycamera.compat.CameraDexResolvers
 import net.ryuya_dev.galaxycamera.compat.DexSymbols
+import net.ryuya_dev.galaxycamera.compat.HookFeature
 import io.github.libxposed.api.XposedInterface.Chain
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -38,7 +39,7 @@ import kotlin.jvm.Synchronized
 import kotlin.math.log
 import kotlin.math.max
 
-/** Samsung Camera 17.0.00.43 / BZI9 専用。Android 16 向けの処理とは分離する。 */
+/** Android 17 のカメラで、契約を満たす機能だけを登録する。 */
 class CameraHooks17(runtime: HostRuntime) {
     private val rt: HostRuntime
     @Volatile private var activity: WeakReference<Activity?> = WeakReference<Activity?>(null)
@@ -88,27 +89,93 @@ class CameraHooks17(runtime: HostRuntime) {
         rt = runtime
     }
 
-    @Throws(Exception::class)
-    fun install(withResumeOptimization: Boolean) {
-        val l = rt.loader
-        val camera = DexSymbols.findClass("com.sec.android.app.camera.Camera", false, l)
-        settingsKey = DexSymbols.findClass("l9.f0", false, l)
-        modeKey = Reflect.value(settingsKey, "MODE_CUSTOM_SETTING")
-        cameraSettings = Reflect.field(camera, "j")
-        readMode = Reflect.method(DexSymbols.findClass("vc.j", false, l), "x", settingsKey)
-        val indicator = ActiveLensIndicator17(rt, this)
+    private var indicator: ActiveLensIndicator17? = null
+    @Volatile private var skipTele: SkipTele3x17? = null
+    @Volatile private var flashFocus: FlashFocus17? = null
+    @Volatile private var panelLight: CameraPanelLight17? = null
+    @Volatile private var fpsInstalled = false
+
+    internal fun install(
+        reviewed: Boolean,
+        features: Set<HookFeature>,
+        withResumeOptimization: Boolean,
+    ): Boolean {
+        fun supports(feature: HookFeature) = reviewed || feature in features
+        var installed = false
+        fun add(feature: HookFeature, ready: Boolean = true, action: () -> Unit): Boolean {
+            if (!ready || !supports(feature)) return false
+            val success = ModernHook.registerFeature(feature.name, action)
+            if (success) installed = true
+            return success
+        }
+
+        val needsSettings = supports(HookFeature.PREVIEW_FPS) || supports(HookFeature.LIGHT_PREVIEW) ||
+            supports(HookFeature.ZOOM) || supports(HookFeature.FLASH_FOCUS) || supports(HookFeature.VIDEO)
+        val needsLifecycle = needsSettings || supports(HookFeature.LENS_INDICATOR) || supports(HookFeature.MACRO)
+        val camera = runCatching {
+            DexSymbols.findClass("com.sec.android.app.camera.Camera", false, rt.loader)
+        }.getOrNull()
+        val lifecycle = needsLifecycle && camera != null &&
+            ModernHook.registerFeature("lifecycle") { installLifecycle(camera) }
+        val settings = lifecycle && needsSettings && ModernHook.registerFeature("settings") {
+            settingsKey = DexSymbols.findClass("l9.f0", false, rt.loader)
+            modeKey = Reflect.value(settingsKey, "MODE_CUSTOM_SETTING")
+            cameraSettings = Reflect.field(requireNotNull(camera), "j")
+            readMode = Reflect.method(DexSymbols.findClass("vc.j", false, rt.loader), "x", settingsKey)
+        }
+        val preview = lifecycle && (supports(HookFeature.LENS_INDICATOR) || supports(HookFeature.ZOOM) ||
+            supports(HookFeature.FLASH_FOCUS) || supports(HookFeature.PREVIEW_FPS)) &&
+            ModernHook.registerFeature("preview", ::installPreviewCallback)
+        if (supports(HookFeature.PREVIEW_FPS) || supports(HookFeature.ZOOM)) {
+            ModernHook.registerFeature("thermal", ::observeTemperature)
+        }
+        var publicSetting: Method? = null
+        val shared = (supports(HookFeature.SKIP_TELE) || supports(HookFeature.PREVIEW_FPS) ||
+            supports(HookFeature.FLASH_FOCUS) || supports(HookFeature.PANEL_LIGHT)) &&
+            ModernHook.registerFeature("public setting") { publicSetting = installPublicSetting() }
+
+        fpsInstalled = add(HookFeature.PREVIEW_FPS, shared && settings, ::installPreviewFps)
+        add(HookFeature.LIGHT_PREVIEW, settings) { PhotoPreviewStream17(rt, this).install() }
+        val macroMode = MacroMode17(rt)
+        if (supports(HookFeature.MACRO) && lifecycle && macroMode.install()) installed = true
+        add(HookFeature.SKIP_TELE, shared && runCatching { UltraTeleDeviceSupport.isSupported(rt.context) }.getOrDefault(false)) {
+            skipTele = SkipTele3x17(rt, macroMode::isActive).also { it.install() }
+        }
+        add(HookFeature.ZOOM, settings && preview) { PhotoZoomTiming17(rt, this).install() }
+        add(HookFeature.VIDEO, settings) { VideoModes17(rt, this).install() }
+        add(HookFeature.WIDE_LIGHT) { UltraWideLight17(rt).install() }
+        add(HookFeature.FLASH_FOCUS, shared && preview && settings) {
+            flashFocus = FlashFocus17(rt, this).also { it.install(requireNotNull(publicSetting)) }
+        }
+        add(HookFeature.LENS_INDICATOR, preview) {
+            indicator = ActiveLensIndicator17(rt, this).also { it.install() }
+        }
+        add(HookFeature.PANEL_LIGHT, shared) {
+            panelLight = CameraPanelLight17(rt).also { it.install() }
+        }
+        if (camera != null && reviewed) {
+            if (ModernHook.registerFeature("pause audio") { CameraPauseAudio17(rt).install(camera) }) installed = true
+        }
+        if (camera != null && withResumeOptimization) {
+            if (ModernHook.registerFeature("resume") { CameraResumeReceivers(rt).install(camera) }) installed = true
+        }
+        if (installed) rt.ready()
+        return installed
+    }
+
+    private fun installLifecycle(camera: Class<*>) {
         fun rememberActivity(resuming: Boolean) = object : ModernHook.Callback() {
             override fun beforeHookedMethod(param: ModernHook.Param) {
                 activity = WeakReference(param.thisObject as? Activity)
             }
 
             override fun afterHookedMethod(param: ModernHook.Param) {
-                if (resuming && !param.hasThrowable()) activity.get()?.let(indicator::onResume)
+                if (resuming && !param.hasThrowable()) activity.get()?.let { indicator?.onResume(it) }
             }
         }
         ModernHook.findAndHookMethod(camera, "onCreate", Bundle::class.java, rememberActivity(false))
         ModernHook.findAndHookMethod(camera, "onResume", rememberActivity(true))
-        ModernHook.aroundMethod(camera.getDeclaredMethod("onPause")) { chain ->
+        ModernHook.aroundMethod(requireNotNull(Reflect.method(camera, "onPause"))) { chain ->
             try {
                 chain.proceed()
             } finally {
@@ -117,13 +184,14 @@ class CameraHooks17(runtime: HostRuntime) {
                     .onFailure { ModernHook.log("Camera pause listener: ${it.javaClass.simpleName}") }
             }
         }
-        rt.onReloadReady { !isPreviewing() }
+        rt.onReloadReady { runCatching { !isPreviewing() }.getOrDefault(activity.get() == null) }
         rt.onRetire {
             previewListeners.clear()
             pauseListeners.clear()
         }
-        val maker =
-            DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, l)
+    }
+
+    private fun observeTemperature() {
         val power = rt.context.getSystemService<PowerManager?>(PowerManager::class.java)
         thermalStatus = power?.getCurrentThermalStatus() ?: PowerManager.THERMAL_STATUS_SEVERE
         if (power != null) {
@@ -131,28 +199,39 @@ class CameraHooks17(runtime: HostRuntime) {
             power.addThermalStatusListener(rt.context.getMainExecutor(), listener)
             rt.onRetire { power.removeThermalStatusListener(listener) }
         }
-        for (method in
-            listOfNotNull(
-                Reflect.method(maker, "setPublicSetting", Key::class.java, Any::class.java),
-                Reflect.method(maker, "setSessionKeys", MutableMap::class.java),
-            )) {
-            ModernHook.hookMethod(
-                method,
-                object : ModernHook.Callback() {
-                    override fun afterHookedMethod(call: ModernHook.Param) {
-                        if (call.hasThrowable()) return
-                        val fpsChange: Boolean =
-                            if (call.args.size == 2)
-                                (CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE == call.args[0])
-                            else
-                                (call.args[0] as MutableMap<*, *>).containsKey(
-                                    CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
-                                )
-                        if (fpsChange) applyPreviewFps(call.thisObject)
-                    }
-                },
-            )
-        }
+    }
+
+    /** 個別設定の書き戻しを一度だけ仲介し、純正の処理が成功してから FPS を調整する。 */
+    private fun installPublicSetting(): Method {
+        val maker = DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, rt.loader)
+        val method = requireNotNull(Reflect.method(maker, "setPublicSetting", Key::class.java, Any::class.java))
+        ModernHook.hookMethod(method, object : ModernHook.Callback() {
+            override fun beforeHookedMethod(call: ModernHook.Param) {
+                skipTele?.overrideSetting(call)
+                flashFocus?.overrideSetting(call)
+                panelLight?.overrideSetting(call)
+            }
+
+            override fun afterHookedMethod(call: ModernHook.Param) {
+                if (fpsInstalled && !call.hasThrowable() && call.args[0] == CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE) {
+                    applyPreviewFps(call.thisObject)
+                }
+            }
+        })
+        return method
+    }
+
+    private fun installPreviewFps() {
+        val l = rt.loader
+        val maker =
+            DexSymbols.findClass("com.samsung.android.camera.core2.maker.MakerBase", false, l)
+        ModernHook.findAndHookMethod(maker, "setSessionKeys", Map::class.java, object : ModernHook.Callback() {
+            override fun afterHookedMethod(call: ModernHook.Param) {
+                if (call.hasThrowable()) return
+                val keys = call.args[0] as? Map<*, *> ?: return
+                if (CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE in keys) applyPreviewFps(call.thisObject)
+            }
+        })
         // ヘルパーがインライン化される経路でもプレビュー用のビルダーだけを変更する。
         ModernHook.findAndHookMethod(
             maker,
@@ -204,6 +283,10 @@ class CameraHooks17(runtime: HostRuntime) {
                 }
             },
         )
+    }
+
+    private fun installPreviewCallback() {
+        val l = rt.loader
         val callback =
             DexSymbols.findClass(
                 CameraDexResolvers.resolvePreviewCallback()?.callbackClass
@@ -230,23 +313,6 @@ class CameraHooks17(runtime: HostRuntime) {
                 value
             },
         )
-        PhotoPreviewStream17(rt, this).install()
-        val macroMode = MacroMode17(rt)
-        macroMode.install()
-        SkipTele3x17(rt) { macroMode.isActive() }.install()
-        PhotoZoomTiming17(rt, this).install()
-        VideoModes17(rt, this).install()
-        UltraWideLight17(rt).install()
-        FlashFocus17(rt, this).install()
-        indicator.install()
-        CameraPanelLight17(rt).install()
-        runCatching { CameraPauseAudio17(rt).install(camera) }
-            .onFailure { ModernHook.log("CAMERA_PAUSE_VOICE_UNAVAILABLE ${it.javaClass.simpleName}") }
-        if (withResumeOptimization) {
-            runCatching { CameraResumeReceivers(rt).install(camera) }
-                .onFailure { ModernHook.log("CAMERA_RESUME_RECEIVERS_UNAVAILABLE ${it.javaClass.simpleName}") }
-        }
-        rt.ready()
     }
 
     fun onPreviewResult(listener: BiConsumer<Any?, TotalCaptureResult>) {
@@ -281,7 +347,7 @@ class CameraHooks17(runtime: HostRuntime) {
 
     fun mode(): Int {
         val a = activity.get()
-        if (a == null || a.isFinishing()) return Int.MIN_VALUE
+        if (a == null || a.isFinishing() || readMode == null || cameraSettings == null) return Int.MIN_VALUE
         try {
             val settings = cameraSettings!!.get(a)
             return if (settings == null) Int.MIN_VALUE
