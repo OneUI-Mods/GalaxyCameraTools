@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="material_you_summary">Подбирать цвета приложения под обои (если выключено, используется стандартная синяя тема)</string>
+    <string name="material_you_unavailable">Не поддерживается на этом устройстве; используется стандартная синяя тема</string>
+    <string name="catalog_summary">Это приложение и его компоненты с открытым исходным кодом (%1$d)</string>
+    <string name="license_app_section">Это приложение</string>
+    <string name="license_libraries_section">Библиотеки с открытым исходным кодом</string>
+    <string name="license_copy_action">Копировать</string>
+    <string name="license_copied">Скопировано</string>
+</resources>

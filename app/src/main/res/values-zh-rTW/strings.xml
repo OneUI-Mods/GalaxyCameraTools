@@ -27,7 +27,7 @@
   <string name="raw_hint">適用於鏡頭更換。保留前後鏡頭及解析度切換已有的動畫。</string>
   <string name="apply_hint">Camera Assistant與本應用程式的開關同步。變更相機設定後，請結束拍攝，強制停止相機並重新開啟，以更新錄影選項。</string>
   <string name="setup_title">模組設定</string>
-  <string name="setup_summary">在Vector中選擇相機、Samsung Capture、Camera Assistant和Expert RAW。快捷面板手電筒還需選擇SystemUI。Camera2附加鏡頭需逐一加入使用的相機應用程式。安裝或更新後，強制停止並重新開啟目標應用程式。首次啟用SystemUI功能及模組更新後，需重新載入SystemUI。</string>
+  <string name="setup_summary">在Vector中選擇相機、Samsung Capture、Camera Assistant和Expert RAW。快速面板手電筒還需選擇SystemUI。Camera2附加鏡頭需逐一加入使用的相機應用程式。安裝或更新後，強制停止並重新開啟目標應用程式。首次啟用SystemUI功能及模組更新後，需重新載入SystemUI。</string>
   <string name="support_summary">在 Android 17 上，三星應用程式的相關類別、方法及欄位相符時，即可使用對應功能。已在 Galaxy S26 Ultra 上驗證相機 17.0.00.43、Camera Assistant 5.0.00.7 及 Expert RAW 6.0.02.8。需要相容於 API 102 的框架。</string>
   <string name="support_camera_startup">在 Android 15·16 上，相容的三星相機會在啟動時略過空的廣播接收器註冊。拍照和錄影選項需要 Android 17。</string>
   <string name="setup_camera_startup">在支援 API 102 的 Vector 中啟用 Galaxy Camera Tools，並將三星相機和 Samsung Capture 加入作用範圍。重新開啟相機後，啟動最佳化就會生效。</string>
@@ -41,11 +41,11 @@
   <string name="light_summary">允許在後置超廣角鏡頭中使用三星相機的閃光燈與影片照明。保留溫度等原有保護。變更後請強制停止相機並重新開啟。</string>
   <string name="focus_title">閃光時鎖定對焦</string>
   <string name="focus_summary">將閃光前的對焦距離保持到拍攝完成。拍攝完成、取消或離開相機後恢復自動對焦。拍攝對象移動後，請先重新對焦。</string>
-  <string name="panel_light_title">在相機中使用快捷面板手電筒</string>
-  <string name="panel_light_summary">後置相機預覽可用時，將快捷面板的手電筒操作交給三星相機。離開相機後關閉。保留溫度及電量保護。</string>
+  <string name="panel_light_title">在相機中使用快速面板手電筒</string>
+  <string name="panel_light_summary">後置相機預覽可用時，將快速面板的手電筒操作交給三星相機。離開相機後關閉。保留溫度及電量保護。</string>
   <string name="tab_camera2">Camera2</string>
   <string name="camera2_title">顯示Camera2附加鏡頭</string>
-  <string name="camera2_summary">向Vector中選定的一般相機應用顯示支援的附加後置相機ID。將相機應用加入模組範圍後重新啟動。仍需相機權限。不會增加不支援的解析度或影格率。應用程式本身可能不提供鏡頭選擇。</string>
+  <string name="camera2_summary">向Vector中選定的一般相機應用程式顯示支援的附加後置相機ID。將相機應用程式加入模組範圍後重新啟動。仍需相機權限。不會增加不支援的解析度或影格率。應用程式本身可能不提供鏡頭選擇。</string>
     <string name="lens_motion_title">平滑切換鏡頭</string>
     <string name="lens_motion_summary">在相片和影片模式下，變焦倍率沿對數曲線變化，並與螢幕更新同步，讓鏡頭切換更流暢。支援超級防手震和水平鎖定。</string>
     <string name="skip_tele_3x_title">始終不使用 3 倍望遠鏡頭</string>
@@ -92,8 +92,8 @@
   <string name="lens_badge_front">前置</string>
   <string name="lens_badge_ultra_wide">0.6x 超廣角</string>
   <string name="lens_badge_wide">1x 廣角</string>
-  <string name="lens_badge_tele">%1$dx 長焦</string>
-  <string name="lens_badge_super_tele">%1$dx 超長焦</string>
+  <string name="lens_badge_tele">%1$dx 望遠</string>
+  <string name="lens_badge_super_tele">%1$dx 超望遠</string>
   <string name="lens_badge_focal">%1$.1fmm</string>
   <string name="assistant_category_preview">Galaxy Camera Tools · 預覽與顯示</string>
   <string name="assistant_category_lens">鏡頭與變焦</string>
@@ -107,7 +107,7 @@
   <string name="assistant_video_summary">為支援的後置錄影解析度新增 120fps 選項。</string>
   <string name="assistant_light_summary">超廣角鏡頭也能使用閃光燈和錄影補光燈。</string>
   <string name="assistant_focus_summary">將閃光前的對焦位置鎖定至拍攝完成。</string>
-  <string name="assistant_panel_light_summary">使用後置相機時也能從快捷面板開啟手電筒。</string>
+  <string name="assistant_panel_light_summary">使用後置相機時也能從快速面板開啟手電筒。</string>
   <string name="assistant_camera2_summary">向 Vector 中選取的應用程式開放更多後置鏡頭。</string>
   <string name="assistant_apply_hint">如果變更未生效，請強制停止相機並重新開啟。</string>
 </resources>

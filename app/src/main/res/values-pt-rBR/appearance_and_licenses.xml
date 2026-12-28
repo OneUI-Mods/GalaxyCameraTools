@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="material_you_summary">Adaptar as cores do app ao papel de parede (usa o tema azul padrão quando desativado)</string>
+    <string name="material_you_unavailable">Não suportado neste dispositivo; usando o tema azul padrão</string>
+    <string name="catalog_summary">Este app e seus componentes de código aberto (%1$d)</string>
+    <string name="license_app_section">Este app</string>
+    <string name="license_libraries_section">Bibliotecas de código aberto</string>
+    <string name="license_copy_action">Copiar</string>
+    <string name="license_copied">Copiado</string>
+</resources>

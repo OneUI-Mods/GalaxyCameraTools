@@ -20,8 +20,8 @@ android {
         applicationId = "net.ryuya_dev.galaxycamera"
         minSdk = 35
         targetSdk = 37
-        versionCode = 59
-        versionName = "0.2.50"
+        versionCode = 60
+        versionName = "0.2.51"
         buildConfigField("String", "COMPANION_MODULE_ID", "\"${companionProperties.getProperty("id")}\"")
         buildConfigField("String", "COMPANION_VERSION_NAME", "\"${companionProperties.getProperty("version")}\"")
         buildConfigField("int", "COMPANION_VERSION_CODE", companionProperties.getProperty("versionCode").toInt().toString())
@@ -32,7 +32,7 @@ android {
     }
     androidResources {
         // 自アプリの翻訳ロケールのみを保持し、Material / AndroidX の未使用ロケールを除外
-        localeFilters += listOf("en", "ja", "ko", "zh-rCN", "zh-rTW")
+        localeFilters += listOf("en", "ja", "ko", "zh-rCN", "zh-rTW", "ru", "pt-rBR", "in", "tr", "es")
     }
     dependenciesInfo {
         includeInApk = false
