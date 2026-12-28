@@ -1,10 +1,10 @@
 # Galaxy Camera Tools
 
-[日本語](README.md) · [English](README.en.md)
+[日本語](README.md) · [English](README.en.md) · [한국어](docs/README.ko.md) · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [Русский](docs/README.ru.md) · [Português (Brasil)](docs/README.pt-BR.md) · [Bahasa Indonesia](docs/README.id.md) · [Türkçe](docs/README.tr.md) · [Español](docs/README.es.md)
 
 Galaxy Camera Tools is an experimental Vector module that extends Samsung Camera, Samsung Capture, Camera Assistant, and Expert RAW. You can switch each feature on or off independently. Settings stay in sync between the Galaxy Camera Tools app and Camera Assistant.
 
-The app version is **v0.2.47** (versionCode 56). Signed release APKs are available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
+Latest signed release APKs are available from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
 
 ## Requirements
 
@@ -34,7 +34,7 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 
 ## Installation and use
 
-1. Install the signed release APK from OneUI Mods Manager or GitHub Releases.
+1. Install the signed release APK from [OneUI Mods Manager](https://github.com/OneUI-Mods/OneUIModsManager) or [GitHub Releases](https://github.com/OneUI-Mods/GalaxyCameraTools/releases).
 2. Enable Galaxy Camera Tools in Vector and select the targets in the table below for the features you want.
 3. Force-stop and reopen the affected apps after installation or an APK update. If you selected SystemUI, reload it after first enabling the module and after updates. You can use [Galaxy Reload](https://github.com/OneUI-Mods/galaxy-reload) for this.
 4. Enable the features you want in Galaxy Camera Tools or Camera Assistant. All camera feature switches are off on a fresh install.
@@ -54,15 +54,13 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 2. Perform a **normal device restart** after the first installation and after each companion update. Once the module is active, it also supports soft reboots.
 3. When the card shows **Active**, turn on **Never use 3x telephoto lens** or **Macro mode** and reopen Samsung Camera.
 
-When you open Galaxy Camera Tools, it automatically updates the installed companion if the bundled version is newer. Macro mode (ultrawide-only, 15× zoom, laser AF) requires updating to companion **v0.2.45** (versionCode 6) followed by a normal restart.
+When you open Galaxy Camera Tools, it automatically updates the installed companion if the bundled version is newer. Macro mode (ultrawide-only, 15× zoom, laser AF) requires updating to companion v0.2.45 or later followed by a normal restart.
 
 ### Settings and themes
 
 On Android 17, the app has four tabs — **Camera**, **Expert RAW**, **Camera2**, and **Status & info**. Android 15 and 16 show only Camera and Status & info.
 
 The app uses Material 3 light and dark themes throughout. On supported devices, **Material You** is on by default under Status & info and applies dynamic colors based on your wallpaper. The app uses the standard blue theme when the switch is off or the device does not support dynamic colors.
-
-The five supported languages are English (`en`), Japanese (`ja`), Korean (`ko`), Simplified Chinese (`zh-rCN`), and Traditional Chinese (`zh-rTW`).
 
 ### Feature settings
 
@@ -76,6 +74,21 @@ The five supported languages are English (`en`), Japanese (`ja`), Korean (`ko`),
 
 Features that need settings or saved analysis results initialize when you first unlock the device after boot. Locking the screen again does not repeat initialization. The system signals the unlock event, so no polling or new resident service is needed. Existing screen-off power saving and security behavior is preserved.
 
+## Supported languages
+
+The app supports all 10 languages below. On Android 13 and later, you can also set the app language independently of the system language via Android’s per-app language settings (**Settings → Apps → Galaxy Camera Tools → Language**).
+
+- English (`en`)
+- Japanese (`ja`)
+- Korean (`ko`)
+- Simplified Chinese (`zh-CN`)
+- Traditional Chinese (`zh-TW`)
+- Russian (`ru`)
+- Portuguese (Brazil) (`pt-BR`)
+- Indonesian (`id`)
+- Turkish (`tr`)
+- Spanish (`es`)
+
 ## Compatibility after updates
 
 After updating a target app, open Galaxy Camera Tools first and let it finish preparing, then reopen the target app. No other OneUI Mods app is required.
@@ -87,7 +100,7 @@ Galaxy Camera Tools groups analysis results by generation based on version and u
 ## Limitations and checks before use
 
 - 120 fps covers supported rear-camera FHD/UHD 16:9 configurations. It is not added to 8K, HD, front-camera, or unusual-aspect-ratio modes. Saved video with audio has been checked, but long-recording limits and heat depend on the stock camera and device.
-- 60 fps photo preview is limited to supported image sizes. Front-camera use and rear-lens transitions can still run at 30 fps. Darkness, temperature, and camera processing also affect the actual rate. Samsung's thermal protections remain enabled.
+- 60 fps photo preview is limited to supported image sizes. Front-camera use and rear-lens transitions can still run at 30 fps. Darkness, temperature, and camera processing also affect the actual rate. Samsung’s thermal protections remain enabled.
 - **Lighter photo preview** lowers the preview resolution of supported rear normal-photo modes. Display detail decreases while saved photo resolution stays the same. Reopen the camera to apply it.
 - Flash focus lock holds the position from before illumination. Refocus before shooting if the subject moves. Normal autofocus is preserved.
 - Quick Panel torch support targets rear photo and normal-video modes. A torch enabled through this feature is switched off when leaving the camera. Stock temperature and battery protections remain intact.
@@ -107,7 +120,7 @@ Protection resets automatically when the module or target app version changes. T
 
 ## Development and licenses
 
-The release APK includes only `arm64-v8a` and the five languages listed above. The build uses R8 to shrink code and resources and excludes unnecessary metadata. These optimizations reduce APK size and DEX memory usage in target apps. The module immediately detaches from helper processes outside its scope.
+The release APK includes only `arm64-v8a` and the 10 languages listed above, uses R8 to shrink code and resources, excludes unnecessary metadata, and is distributed with V2/V3 signing. These optimizations reduce APK size and DEX memory usage in target apps. The module immediately detaches from helper processes outside its scope.
 
 See the [developer guide](docs/development.md) and [build environment](docs/build-environment.md) for build instructions, design, and validation. Report problems in [Issues](https://github.com/OneUI-Mods/GalaxyCameraTools/issues) with your device model, OS and target app versions, and steps to reproduce.
 
