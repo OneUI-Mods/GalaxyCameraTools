@@ -109,3 +109,9 @@ Derleme, tasarım ve doğrulama için [geliştirici kılavuzuna](development.md)
 Uygulama [MIT License](../LICENSE) ile lisanslanmıştır. **Durum ve bilgi → Açık kaynak lisansları** ekranından lisansları tam ekran arayabilir ve kopyalayabilirsiniz. Samsung ikili dosyaları, görselleri veya kodları dâhil değildir.
 
 [OneUI Mods uygulama kataloğu](https://github.com/OneUI-Mods)
+
+## Geliştirmeye destek olun
+
+Bu projeyi yararlı bulduysanız çalışmalarıma [GitHub Sponsors](https://github.com/sponsors/ryuya0124) üzerinden destek olabilirsiniz.
+
+[![Geliştirmeye destek olun](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

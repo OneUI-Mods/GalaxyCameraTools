@@ -122,3 +122,9 @@ Android 17 提供**相機**、**Expert RAW**、**Camera2**、**狀態與資訊**
 本專案採用 [MIT License](../LICENSE)。於**狀態與資訊 → 開源授權**中可全螢幕檢索並複製應用程式與第三方函式庫授權內文。本專案未包含任何三星應用程式的二進位檔、圖片或程式碼。
 
 [OneUI Mods 應用程式目錄](https://github.com/OneUI-Mods)
+
+## 支持開發
+
+如果這個專案對你有幫助，歡迎透過 [GitHub Sponsors](https://github.com/sponsors/ryuya0124) 支持我的開發工作。
+
+[![支持開發](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

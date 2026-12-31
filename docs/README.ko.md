@@ -122,3 +122,9 @@ Android 17에서는 **카메라**, **Expert RAW**, **Camera2**, **상태 및 정
 본 앱은 [MIT License](../LICENSE)로 공개됩니다. **상태 및 정보 → 오픈소스 라이선스**에서 앱 라이선스와 오픈소스 라이브러리 라이선스를 전체 화면으로 검색·복사할 수 있습니다. 삼성 앱의 바이너리·이미지·코드는 포함하지 않습니다.
 
 [OneUI Mods 앱 목록](https://github.com/OneUI-Mods)
+
+## 개발 후원하기
+
+이 프로젝트가 도움이 되었다면 [GitHub Sponsors](https://github.com/sponsors/ryuya0124)를 통해 개발을 후원해 주세요.
+
+[![개발 후원하기](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

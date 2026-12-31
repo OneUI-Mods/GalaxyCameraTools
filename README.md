@@ -129,3 +129,9 @@ Galaxy Camera Tools は、OS・モジュール・対象アプリのバージョ�
 本体は [MIT License](LICENSE) です。「状態・情報」から「**オープンソースライセンス**」を開くと、全画面で一覧を確認できます。アプリ本体の MIT License とオープンソースライブラリのライセンスは別々のセクションに分かれています。ライブラリを検索したり、ライセンス本文をコピーしたりできます。Samsung アプリのバイナリ・画像・コードは同梱していません。
 
 [OneUI Mods のアプリ一覧](https://github.com/OneUI-Mods)
+
+## 開発を応援する
+
+このプロジェクトが役に立ったら、[GitHub Sponsors](https://github.com/sponsors/ryuya0124) で開発を応援していただけるとうれしいです。
+
+[![開発を応援する](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

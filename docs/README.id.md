@@ -109,3 +109,9 @@ Lihat [panduan pengembang](development.md) dan [lingkungan build](build-environm
 Aplikasi ini dirilis di bawah [MIT License](../LICENSE). Buka **Lisensi sumber terbuka** di Status & info untuk mencari dan menyalin teks lisensi layar penuh. Biner, gambar, dan kode Samsung tidak disertakan.
 
 [Katalog aplikasi OneUI Mods](https://github.com/OneUI-Mods)
+
+## Dukung pengembangan
+
+Jika proyek ini bermanfaat bagi Anda, Anda bisa mendukung pengembangannya melalui [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Dukung pengembangan](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

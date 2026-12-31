@@ -122,3 +122,9 @@ Galaxy Camera Tools 是一款实验性 Vector 模块，用于扩展三星相机�
 本项目采用 [MIT License](../LICENSE)。在**状态与信息 → 开源许可证**中可全屏检索并复制应用及第三方库许可证文本。本项目不包含任何三星应用的二进制、图片或代码。
 
 [OneUI Mods 应用目录](https://github.com/OneUI-Mods)
+
+## 支持开发
+
+如果这个项目对你有帮助，欢迎通过 [GitHub Sponsors](https://github.com/sponsors/ryuya0124) 支持我的开发工作。
+
+[![支持开发](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)

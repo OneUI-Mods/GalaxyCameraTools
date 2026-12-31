@@ -109,3 +109,9 @@ Consulta la [guía de desarrollo](development.md) y el [entorno de compilación]
 Publicado bajo [MIT License](../LICENSE). En **Estado e información → Licencias de código abierto** puedes buscar y copiar los textos de licencia a pantalla completa. No incluye binarios, imágenes ni código de Samsung.
 
 [Catálogo de aplicaciones OneUI Mods](https://github.com/OneUI-Mods)
+
+## Apoya el desarrollo
+
+Si este proyecto te resulta útil, puedes apoyar mi trabajo a través de [GitHub Sponsors](https://github.com/sponsors/ryuya0124).
+
+[![Apoya el desarrollo](https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ryuya0124)
