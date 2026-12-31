@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistantとこのアプリのスイッチは連動します。カメラの設定を変えた後は、録画・撮影を終了し、カメラを強制停止してから開き直すと選択肢を更新できます。</string>
   <string name="setup_title">モジュールの設定</string>
   <string name="setup_summary">Vectorでカメラ・Samsung Capture・Camera Assistant・Expert RAWを対象に選んでください。クイックパネルのライトにはSystemUIも選択します。Camera2の追加レンズには、使うカメラアプリを個別に追加してください。導入・更新後は対象アプリを強制停止して開き直します。SystemUIの初回有効化・更新後はSystemUIを再読み込みしてください。</string>
-  <string name="support_summary">Android 17では、対象のクラス、メソッド、フィールドが一致した機能を利用できます。Galaxy S26 Ultraでの実機確認にはカメラ17.0.00.43、Camera Assistant 5.0.00.7、Expert RAW 6.0.02.8を使用しました。API 102対応のフレームワークが必要です。</string>
+  <string name="support_summary">Android 17では、対象のクラス、メソッド、フィールドが一致した機能を利用できます。3倍望遠スキップとマクロには、望遠レンズを2つ備えた4眼構成と対応するCamX用コンパニオンが必要です。API 102対応のフレームワークが必要です。</string>
   <string name="support_camera_startup">Android 15・16では、対応する純正カメラで起動時の空の受信登録を省きます。撮影と録画の設定にはAndroid 17が必要です。</string>
   <string name="setup_camera_startup">API 102対応のVectorでGalaxy Camera Toolsを有効にし、純正カメラとSamsung Captureを対象に追加してください。カメラを開き直すと起動最適化が反映されます。</string>
   <string name="status_title">モジュールの状態</string>
@@ -49,7 +49,7 @@
     <string name="lens_motion_title">レンズ切り替えを滑らかにする</string>
     <string name="lens_motion_summary">写真・動画モードで、画面の更新に合わせて対数カーブでズームし、レンズを滑らかに切り替えます。スーパー手ブレ補正・水平ロックにも対応します。</string>
     <string name="skip_tele_3x_title">3倍レンズを常に使用しない</string>
-  <string name="skip_tele_3x_summary">Galaxy S26 Ultraで3倍望遠を使わず、広角の画像を切り出します。5倍望遠は引き続き使えます。上部のコンパニオンを導入して端末を再起動してください。</string>
+  <string name="skip_tele_3x_summary">3倍では望遠の代わりに広角の画像を切り出します。対応するCamX用コンパニオンを導入し、端末を再起動してください。</string>
   <string name="macro_mode_title">マクロモード</string>
   <string name="macro_mode_summary">背面カメラに「マクロ」を追加します。超広角レンズ（0.6倍）だけを使い、レーザーAFでピントを合わせながら最大15倍までズームできます。画面上部のコンパニオンを導入または更新し、端末を再起動してください。</string>
   <string name="assistant_macro_mode_summary">超広角レンズ（0.6倍）だけで接写します。レーザーAFと最大15倍のズームに対応します。最新版のGalaxy Camera Toolsコンパニオンが必要です。</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">プレビューの解像度を下げて負荷を抑えます。</string>
   <string name="assistant_lens_indicator_summary">プレビュー上部に使用中のレンズを表示します。</string>
   <string name="assistant_lens_motion_summary">写真・動画のズーム時に滑らかに切り替えます。</string>
-  <string name="assistant_skip_tele_3x_summary">3倍は広角の画像を切り出します。Galaxy S26 Ultra専用で、Galaxy Camera Toolsのコンパニオンが必要です。</string>
+  <string name="assistant_skip_tele_3x_summary">3倍では広角の画像を切り出します。対応するCamX用コンパニオンが必要です。</string>
   <string name="assistant_raw_summary">ズームとフェードでレンズを切り替えます。</string>
   <string name="assistant_video_summary">対応する背面カメラの録画設定に120fpsを追加します。</string>
   <string name="assistant_light_summary">超広角でフラッシュと動画ライトを使えます。</string>

@@ -2,18 +2,20 @@ package net.ryuya_dev.galaxycamera
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
-import android.os.Build
+import android.hardware.camera2.CameraManager
+import net.ryuya_dev.galaxycamera.UltraTeleDevicePolicy.RearCamera
+import net.ryuya_dev.galaxycamera.UltraTeleDevicePolicy.Support
 
 internal object UltraTeleDeviceSupport {
-    private val supported by lazy {
-        UltraTeleDevicePolicy.isSupportedDevice(
-            Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE,
-            SystemPropertyReader.get("ro.product.vendor.device"),
-        )
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun isSupported(context: Context): Boolean = supported
+    /** 権限やカメラサービスの一時的な状態をプロセス全体に記憶しない。 */
+    fun detect(context: Context): Support = runCatching {
+        val manager = context.getSystemService(CameraManager::class.java) ?: return Support.NONE
+        UltraTeleDevicePolicy.detect(manager.cameraIdList) { id ->
+            val lens = manager.getCameraCharacteristics(id)
+            if (lens.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) null
+            else RearCamera(focalRatio(lens), lens.physicalCameraIds)
+        }
+    }.getOrDefault(Support.NONE)
 
     /** 使用中レンズの分類はコンパニオン非対応機種でも利用する。 */
     fun focalRatio(characteristics: CameraCharacteristics): Float? {

@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistant와 이 앱의 스위치는 동기화됩니다. 카메라 설정을 변경한 후 촬영을 종료하고 카메라를 강제 종료한 뒤 다시 열어 녹화 옵션을 새로 고치세요.</string>
   <string name="setup_title">모듈 설정</string>
   <string name="setup_summary">Vector에서 카메라, Samsung Capture, Camera Assistant, Expert RAW를 선택하세요. 빠른 설정 손전등은 SystemUI도 선택합니다. Camera2 추가 렌즈는 사용할 카메라 앱을 각각 추가하세요. 설치 및 업데이트 후 해당 앱을 강제 종료한 뒤 다시 여세요. SystemUI 최초 활성화 및 모듈 업데이트 후에는 SystemUI를 다시 불러오세요.</string>
-  <string name="support_summary">Android 17에서는 삼성 앱의 관련 클래스, 메서드, 필드가 일치할 때 해당 기능을 사용할 수 있습니다. Galaxy S26 Ultra에서 카메라 17.0.00.43, Camera Assistant 5.0.00.7, Expert RAW 6.0.02.8을 검증했습니다. API 102 호환 프레임워크가 필요합니다.</string>
+  <string name="support_summary">Android 17에서는 삼성 앱의 관련 클래스, 메서드, 필드가 일치할 때 해당 기능을 사용할 수 있습니다. 3배 건너뛰기와 매크로는 망원 렌즈 2개를 포함한 후면 카메라 4개와 호환되는 CamX 보조 모듈이 필요합니다. API 102 호환 프레임워크가 필요합니다.</string>
   <string name="support_camera_startup">Android 15·16에서는 호환되는 삼성 카메라의 시작 시 빈 브로드캐스트 수신기 등록을 건너뜁니다. 사진 및 동영상 설정은 Android 17이 필요합니다.</string>
   <string name="setup_camera_startup">API 102를 지원하는 Vector에서 Galaxy Camera Tools를 활성화하고 삼성 카메라와 Samsung Capture를 대상으로 추가하세요. 카메라를 다시 열면 시작 최적화가 적용됩니다.</string>
   <string name="status_title">모듈 상태</string>
@@ -49,7 +49,7 @@
     <string name="lens_motion_title">렌즈 전환을 부드럽게</string>
     <string name="lens_motion_summary">사진 및 동영상 모드에서 화면 주사율에 맞춰 로그 곡선으로 줌 배율을 조절해 렌즈를 부드럽게 전환합니다. 슈퍼 스테디와 수평 잠금도 지원합니다.</string>
     <string name="skip_tele_3x_title">3배 망원 렌즈 항상 사용 안 함</string>
-  <string name="skip_tele_3x_summary">Galaxy S26 Ultra에서 3배 망원 대신 광각 화면을 잘라 사용합니다. 5배 망원은 계속 사용할 수 있습니다. 상단의 보조 모듈을 설치한 후 기기를 다시 시작하세요.</string>
+  <string name="skip_tele_3x_summary">3배에서 광각 화면을 잘라 사용합니다. 호환되는 CamX 보조 모듈을 설치한 후 기기를 다시 시작하세요.</string>
   <string name="macro_mode_title">매크로 모드</string>
   <string name="macro_mode_summary">후면 카메라에 매크로 모드를 추가합니다. 0.6배 초광각 렌즈만 사용하며 레이저 AF로 초점을 맞추고 최대 15배까지 확대할 수 있습니다. 화면 상단의 보조 모듈을 설치하거나 업데이트한 후 기기를 다시 시작하세요.</string>
   <string name="assistant_macro_mode_summary">0.6배 초광각 렌즈만 사용해 접사 촬영을 합니다. 레이저 AF와 최대 15배 줌을 지원합니다. 최신 Galaxy Camera Tools 보조 모듈이 필요합니다.</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">미리보기 해상도를 낮춰 부하를 줄입니다.</string>
   <string name="assistant_lens_indicator_summary">미리보기 상단에 사용 중인 렌즈를 표시합니다.</string>
   <string name="assistant_lens_motion_summary">사진과 동영상에서 줌을 조절할 때 부드럽게 전환합니다.</string>
-  <string name="assistant_skip_tele_3x_summary">3배에서 광각 화면을 잘라 사용합니다. Galaxy S26 Ultra 전용이며 Galaxy Camera Tools 보조 모듈이 필요합니다.</string>
+  <string name="assistant_skip_tele_3x_summary">3배에서 광각 화면을 잘라 사용합니다. 호환되는 CamX 보조 모듈이 필요합니다.</string>
   <string name="assistant_raw_summary">줌과 페이드 효과로 렌즈를 전환합니다.</string>
   <string name="assistant_video_summary">지원되는 후면 동영상 해상도에 120fps를 추가합니다.</string>
   <string name="assistant_light_summary">초광각에서 플래시와 동영상 조명을 사용합니다.</string>

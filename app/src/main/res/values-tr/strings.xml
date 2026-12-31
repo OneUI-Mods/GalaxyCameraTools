@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistant ve bu uygulama aynı anahtarları paylaşır. Kamera ayarlarını değiştirdikten sonra kayıt seçeneklerini yenilemek için Kamerayı durmaya zorlayın ve yeniden açın. Önce devam eden kayıt veya çekimi bitirin.</string>
   <string name="setup_title">Modül kurulumu</string>
   <string name="setup_summary">Vector içinde Kamera, Samsung Capture, Camera Assistant ve Expert RAW için bu modülü etkinleştirin. Hızlı Panel feneri için SystemUI ekleyin. Ek Camera2 lensleri için kullandığınız her kamera uygulamasını da seçin. Kurulum veya güncelleme sonrasında etkilenen uygulamaları durmaya zorlayıp yeniden açın. İlk etkinleştirme veya modül güncellemesi sonrasında SystemUI bileşenini yeniden yükleyin.</string>
-  <string name="support_summary">Android 17 üzerinde ilgili Samsung sınıfları, yöntemleri ve alanları eşleştiğinde özellikler kullanılabilir. Galaxy S26 Ultra cihazında Kamera 17.0.00.43, Camera Assistant 5.0.00.7 ve Expert RAW 6.0.02.8 ile test edildi. API 102 uyumlu bir çerçeve gerekir.</string>
+  <string name="support_summary">Android 17 üzerinde ilgili Samsung sınıfları, yöntemleri ve alanları eşleştiğinde özellikler kullanılabilir. 3x atlama ve Makro için iki telefoto lens içeren dört arka kamera ve uyumlu bir CamX yardımcı modülü gerekir. API 102 uyumlu bir çerçeve gerekir.</string>
   <string name="support_camera_startup">Android 15 ve 16 üzerinde uyumlu Samsung Camera sürümleri başlangıçta boş yayın alıcısı kayıtlarını atlayabilir. Fotoğraf ve video seçenekleri Android 17 gerektirir.</string>
   <string name="setup_camera_startup">API 102 desteğiyle Vector içinde Galaxy Camera Tools modülünü etkinleştirin. Samsung Camera ve Samsung Capture uygulamalarını kapsama ekleyin, ardından başlangıç optimizasyonunu uygulamak için Kamerayı yeniden açın.</string>
   <string name="status_title">Modül durumu</string>
@@ -49,7 +49,7 @@
   <string name="lens_motion_title">Akıcı lens geçişi</string>
   <string name="lens_motion_summary">Fotoğraf ve Video modlarında daha akıcı lens geçişi için yakınlaştırma, ekranla senkronize logaritmik bir eğri izler. Süper Dengeli ve ufuk kilidini destekler.</string>
   <string name="skip_tele_3x_title">3x telefoto lensi asla kullanma</string>
-  <string name="skip_tele_3x_summary">Galaxy S26 Ultra cihazında 3x yakınlaştırmada geniş açı kameradan kırpma kullanır ve 5x lensi kullanılabilir tutar. Üstteki yardımcı modülü yükleyin ve cihazı yeniden başlatın.</string>
+  <string name="skip_tele_3x_summary">3x yakınlaştırmada geniş açı kameradan kırpma kullanır. Uyumlu CamX yardımcı modülünü yükleyip cihazı yeniden başlatın.</string>
   <string name="macro_mode_title">Makro modu</string>
   <string name="macro_mode_summary">Arka kameraya Makro ekler. Lazer otomatik odak ve 15x yakınlaştırmaya kadar yalnızca 0,6x ultra geniş lensi kullanır. Bu ekranın üstünden yardımcı modülü yükleyin veya güncelleyin, ardından cihazınızı yeniden başlatın.</string>
   <string name="assistant_macro_mode_summary">Yalnızca 0,6x ultra geniş lensle lazer otomatik odak ve 15x yakınlaştırmaya kadar yakın çekimler yapın. En son Galaxy Camera Tools yardımcı modülü gerekir.</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">Yükü azaltmak için önizleme çözünürlüğünü düşür.</string>
   <string name="assistant_lens_indicator_summary">Önizlemenin üstünde etkin lensi göster.</string>
   <string name="assistant_lens_motion_summary">Fotoğraf ve Videoda yakınlaştırma geçişlerini yumuşat.</string>
-  <string name="assistant_skip_tele_3x_summary">3x yakınlaştırmada geniş açı kırpma kullan. Galaxy S26 Ultra ve Galaxy Camera Tools yardımcı modülü gerekir.</string>
+  <string name="assistant_skip_tele_3x_summary">3x yakınlaştırmada geniş açı kırpma kullanır. Uyumlu bir CamX yardımcı modülü gerekir.</string>
   <string name="assistant_raw_summary">Lens önizlemeleri arasında yakınlaştırma ve soluklaşma uygula.</string>
   <string name="assistant_video_summary">Desteklenen arka video çözünürlüklerine 120 fps ekle.</string>
   <string name="assistant_light_summary">Ultra geniş lenste flaş ve video ışığını etkinleştir.</string>

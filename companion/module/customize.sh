@@ -2,8 +2,8 @@
 [ "$ARCH" = arm64 ] || abort "! This module requires arm64."
 MODDIR=$MODPATH
 . "$MODPATH/common.sh"
-supported_device || abort "! Only Galaxy S26 Ultra (m3q / SM-S948*) is supported."
 chmod 0755 "$patcher" || abort "! Cannot prepare the camera HAL patcher."
+supported_device || abort "! A compatible CamX SAT and MCX HAL pair is required. Stock HALs unchanged."
 
 previous=/data/adb/modules/galaxy_camera_tools_skip_tele_3x
 if ! message=$(prepare_pair "$previous" install 2>&1); then

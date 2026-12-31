@@ -23,8 +23,8 @@ Se requiere un dispositivo Galaxy ARM de 64 bits (`arm64-v8a`), Android 15 (API 
 | Vista previa de foto más ligera | Reduce la resolución de la vista previa en fotos traseras compatibles sin alterar la resolución de la foto guardada |
 | Mostrar lente activa | Indica en la parte superior de la vista previa la lente física en uso con un estilo integrado a la interfaz original, adaptado a vertical y horizontal |
 | Cambio suave de lentes | Zoom logarítmico continuo en tiempo real en Foto y Vídeo, incluyendo Superestable y bloqueo de horizonte |
-| Nunca usar teleobjetivo 3× | **Solo Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Requiere el módulo HAL complementario para KernelSU, APatch o Magisk (instalación y actualización automática desde la app). En 3× usa recorte del gran angular; el 5× sigue disponible. Desactivado, el HAL es 100% original |
-| Modo Macro | **Solo Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Añade un modo Macro nativo a Samsung Camera (requiere HAL complementario v0.2.45 o posterior), fijo en el ultra gran angular 0.6× con enfoque láser y zoom hasta 15× con accesos directos 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
+| Nunca usar teleobjetivo 3× | Requiere el módulo HAL complementario para KernelSU, APatch o Magisk (instalación y actualización automática desde la app). En 3× usa recorte del gran angular; el 5× sigue disponible. Desactivado, el HAL es 100% original |
+| Modo Macro | Añade un modo Macro nativo a Samsung Camera (requiere HAL complementario v0.2.45 o posterior), fijo en el ultra gran angular 0.6× con enfoque láser y zoom hasta 15× con accesos directos 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
 | 120 fps en vídeo normal | Añade opciones traseras compatibles FHD y UHD 120 fps al modo Vídeo normal |
 | Luz en ultra gran angular | Permite usar el flash y la luz de vídeo originales con el ultra gran angular trasero |
 | Bloqueo de enfoque con flash | Mantiene el enfoque previo al disparo y restaura el AF tras capturar o cancelar |
@@ -48,9 +48,11 @@ Se requiere un dispositivo Galaxy ARM de 64 bits (`arm64-v8a`), Android 15 (API 
 | Linterna en el Panel rápido | Samsung Camera y SystemUI |
 | Lentes adicionales en apps de terceros | Añade cada app de cámara que quieras usar |
 
-### Usar omisión de teleobjetivo 3× y Modo Macro en Galaxy S26 Ultra
+### Usar la omisión de teleobjetivo 3× y el modo Macro
 
-1. En la parte superior de la pestaña **Cámara**, pulsa instalar (o actualizar) en la tarjeta del **módulo HAL complementario S26 Ultra** y concede acceso root. También puedes instalar el ZIP independiente mediante KernelSU, APatch o Magisk.
+Los ajustes aparecen si Camera2 detecta un gran angular y un teleobjetivo de unos 3× en la misma cámara trasera. Macro también requiere un ultra gran angular. Al instalar y arrancar se verifican ambas bibliotecas CamX (SAT y MCX). Los parches actuales requieren cuatro cámaras con dos teleobjetivos. Los HAL no compatibles conservan el funcionamiento original.
+
+1. En la parte superior de la pestaña **Cámara**, pulsa instalar (o actualizar) en la tarjeta del **módulo HAL complementario** y concede acceso root. También puedes instalar el ZIP independiente mediante KernelSU, APatch o Magisk.
 2. Realiza un **reinicio normal del dispositivo** tras la primera instalación y tras cada actualización del módulo complementario. Una vez activo, también admite reinicios suaves.
 3. Cuando la tarjeta indique activo, activa **Nunca usar teleobjetivo 3×** o **Modo Macro** y vuelve a abrir Samsung Camera.
 

@@ -136,10 +136,14 @@ class CameraHooks17(runtime: HostRuntime) {
 
         fpsInstalled = add(HookFeature.PREVIEW_FPS, shared && settings, ::installPreviewFps)
         add(HookFeature.LIGHT_PREVIEW, settings) { PhotoPreviewStream17(rt, this).install() }
-        val macroMode = MacroMode17(rt)
-        if (supports(HookFeature.MACRO) && lifecycle && macroMode.install()) installed = true
-        add(HookFeature.SKIP_TELE, shared && runCatching { UltraTeleDeviceSupport.isSupported(rt.context) }.getOrDefault(false)) {
-            skipTele = SkipTele3x17(rt, macroMode::isActive).also { it.install() }
+        // 未導入・検証失敗時は純正の画質設定とモード一覧に触れない。
+        if (shared && supports(HookFeature.SKIP_TELE) && CompanionStatus.isActive(SystemPropertyReader::get)) {
+            val macroMode = MacroMode17(rt)
+            val support = UltraTeleDeviceSupport.detect(rt.context)
+            val sessionReady = add(HookFeature.SKIP_TELE, support.skipTele) {
+                skipTele = SkipTele3x17(rt, macroMode::isActive).also { it.install() }
+            }
+            if (sessionReady && support.macro && supports(HookFeature.MACRO) && lifecycle) macroMode.install()
         }
         add(HookFeature.ZOOM, settings && preview) { PhotoZoomTiming17(rt, this).install() }
         add(HookFeature.VIDEO, settings) { VideoModes17(rt, this).install() }

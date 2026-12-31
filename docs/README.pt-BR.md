@@ -23,8 +23,8 @@ Os APKs de lançamento assinados mais recentes estão disponíveis no [OneUI Mod
 | Prévia de fotos mais leve | Reduz a resolução da prévia de fotos traseiras compatíveis mantendo intacta a resolução da foto salva |
 | Exibir lente ativa | Exibe na parte superior da prévia qual lente física está em uso com visual integrado à UI nativa, adaptado para retrato e paisagem |
 | Troca suave de lentes na Câmera Samsung | Zoom logarítmico contínuo na prévia ao vivo em Foto e Vídeo, compatível com Super Estabilização e trava de horizonte |
-| Nunca usar teleobjetiva 3× | **Exclusivo para Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Requer o módulo HAL complementar para KernelSU, APatch ou Magisk (instalação e atualização automática pelo app). Em 3× usa recorte da grande-angular; a 5× continua disponível. Desativado, o HAL permanece 100% original |
-| Modo Macro | **Exclusivo para Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Adiciona modo Macro nativo à Câmera Samsung (requer HAL complementar v0.2.45 ou posterior), fixo na ultrawide 0.6× com autofoco a laser e zoom até 15× com atalhos 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
+| Nunca usar teleobjetiva 3× | Requer o módulo HAL complementar para KernelSU, APatch ou Magisk (instalação e atualização automática pelo app). Em 3× usa recorte da grande-angular; a 5× continua disponível. Desativado, o HAL permanece 100% original |
+| Modo Macro | Adiciona modo Macro nativo à Câmera Samsung (requer HAL complementar v0.2.45 ou posterior), fixo na ultrawide 0.6× com autofoco a laser e zoom até 15× com atalhos 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
 | 120 fps em vídeo normal | Adiciona opções traseiras FHD e UHD 120 fps compatíveis ao modo Vídeo padrão |
 | Lanterna/flash na ultrawide | Permite usar flash e luz de vídeo nativos na lente ultrawide traseira |
 | Trava de foco durante o flash | Mantém a posição de foco pré-flash e restaura o AF após a captura ou cancelamento |
@@ -48,9 +48,11 @@ Os APKs de lançamento assinados mais recentes estão disponíveis no [OneUI Mod
 | Lanterna no Painel Rápido | Câmera Samsung e SystemUI |
 | Lentes adicionais em apps de terceiros | Selecione cada app de câmera desejado |
 
-### Usar pular teleobjetiva 3× e modo Macro no Galaxy S26 Ultra
+### Usar o recurso de pular a teleobjetiva 3× e o modo Macro
 
-1. No topo da aba **Câmera**, toque em instalar (ou atualizar) no cartão do **módulo HAL complementar do S26 Ultra** e conceda acesso root. Também é possível instalar o ZIP avulso via KernelSU, APatch ou Magisk.
+Os ajustes aparecem quando a Camera2 detecta uma grande-angular e uma teleobjetiva de cerca de 3× na mesma câmera traseira. O modo Macro também exige uma ultra-angular. As bibliotecas CamX SAT e MCX são verificadas na instalação e na inicialização. Os patches atuais exigem quatro câmeras com duas teleobjetivas. HALs incompatíveis mantêm o funcionamento original.
+
+1. No topo da aba **Câmera**, toque em instalar (ou atualizar) no cartão do **módulo HAL complementar** e conceda acesso root. Também é possível instalar o ZIP avulso via KernelSU, APatch ou Magisk.
 2. Faça uma **reinicialização normal** após a primeira instalação e após cada atualização do módulo complementar. Depois de ativo, reinicializações suaves também são suportadas.
 3. Quando o cartão indicar ativo, habilite **Nunca usar teleobjetiva 3×** ou **Modo Macro** e reabra a Câmera Samsung.
 

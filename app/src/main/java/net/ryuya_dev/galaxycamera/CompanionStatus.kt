@@ -22,6 +22,8 @@ internal object CompanionStatus {
     const val PROCESS = "${HAL}_proc"
     val keys = listOf(HAL, STATE, VERSION, PROCESS)
 
+    fun isActive(read: (String) -> String?): Boolean = read(HAL) == "1" && read(STATE) == "active"
+
     fun formatVersion(versionName: String): String = "v" + versionName.trim().trimStart('v', 'V')
 
     fun installedVersion(props: Map<String, String>): Int =
@@ -35,7 +37,7 @@ internal object CompanionStatus {
         return when {
             pendingReboot -> CompanionState.PENDING_REBOOT
             shouldAutoUpdate(props, bundledVersionCode, pendingReboot) -> CompanionState.UPDATE_AVAILABLE
-            state == "active" && props[HAL] == "1" && installedVersion(props) >= bundledVersionCode ->
+            isActive(props::get) && installedVersion(props) >= bundledVersionCode ->
                 CompanionState.ACTIVE
             state == "no_metamodule" -> CompanionState.NO_METAMODULE
             // 同梱版は起動待ちのタイムアウトをマウント失敗の詳細として記録する。

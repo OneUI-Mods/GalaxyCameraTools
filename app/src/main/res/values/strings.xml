@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistant and this app share the same switches. After changing Camera settings, force stop Camera and open it again to refresh its recording choices. Finish any recording or capture first.</string>
   <string name="setup_title">Module setup</string>
   <string name="setup_summary">Enable this module in Vector for Camera, Samsung Capture, Camera Assistant and Expert RAW. Add SystemUI for the Quick Panel light. For additional Camera2 lenses, also select each camera app you use. Force-stop and reopen the affected apps after installing or updating. Reload SystemUI after its first activation or module update.</string>
-  <string name="support_summary">On Android 17, features are available when the relevant Samsung classes, methods and fields match. Galaxy S26 Ultra was tested with Camera 17.0.00.43, Camera Assistant 5.0.00.7 and Expert RAW 6.0.02.8. Requires an API 102 compatible framework.</string>
+  <string name="support_summary">On Android 17, features are available when the relevant Samsung classes, methods and fields match. 3x skip and Macro require four rear cameras with two telephoto lenses and a compatible CamX companion module. Requires an API 102 compatible framework.</string>
   <string name="support_camera_startup">On Android 15 and 16, compatible Samsung Camera builds can skip empty broadcast receiver registrations at startup. Photo and video options require Android 17.</string>
   <string name="setup_camera_startup">Enable Galaxy Camera Tools in Vector with API 102 support. Add Samsung Camera and Samsung Capture to the scope, then reopen Camera to apply the startup optimization.</string>
   <string name="status_title">Module status</string>
@@ -49,7 +49,7 @@
     <string name="lens_motion_title">Smooth lens switching</string>
     <string name="lens_motion_summary">In Photo and Video modes, zoom follows a logarithmic curve in sync with the display for smoother lens switching. Supports Super Steady and horizon lock.</string>
     <string name="skip_tele_3x_title">Never use 3x telephoto lens</string>
-  <string name="skip_tele_3x_summary">On Galaxy S26 Ultra, use a crop from the wide camera at 3x and keep the 5x lens available. Install the companion module at the top and restart the device.</string>
+  <string name="skip_tele_3x_summary">Use a wide camera crop at 3x. Install the compatible CamX companion module and restart the device.</string>
   <string name="macro_mode_title">Macro mode</string>
   <string name="macro_mode_summary">Add Macro to the rear camera. It uses only the 0.6x ultra-wide lens, with laser autofocus and up to 15x zoom. Install or update the companion module at the top of this screen, then restart your device.</string>
   <string name="assistant_macro_mode_summary">Take close-ups with laser autofocus and up to 15x zoom using only the 0.6x ultra-wide lens. Requires the latest Galaxy Camera Tools companion module.</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">Lower the preview resolution to reduce load.</string>
   <string name="assistant_lens_indicator_summary">Show the active lens above the preview.</string>
   <string name="assistant_lens_motion_summary">Smooth out zoom transitions in Photo and Video.</string>
-  <string name="assistant_skip_tele_3x_summary">Use a wide camera crop at 3x. Requires Galaxy S26 Ultra and the Galaxy Camera Tools companion module.</string>
+  <string name="assistant_skip_tele_3x_summary">Use a wide camera crop at 3x. Requires a compatible CamX companion module.</string>
   <string name="assistant_raw_summary">Zoom and fade between lens previews.</string>
   <string name="assistant_video_summary">Add 120 fps to supported rear video resolutions.</string>
   <string name="assistant_light_summary">Enable flash and video light with the ultra-wide lens.</string>

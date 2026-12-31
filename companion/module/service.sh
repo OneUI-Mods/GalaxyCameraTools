@@ -36,9 +36,7 @@ while [ "$(getprop sys.boot_completed)" != 1 ]; do
     waited=$((waited + 1))
 done
 
-for stock in "$sat" "$mcx"; do
-    "$patcher" --verify-only "$MODDIR/system$stock" || fail_hal patch_failed none
-done
+"$patcher" --verify-pair "$MODDIR/system$sat" "$MODDIR/system$mcx" || fail_hal patch_failed none
 in_init true || fail_hal mount_failed none
 for stock in "$sat" "$mcx"; do
     if ! verify_mount "$stock"; then

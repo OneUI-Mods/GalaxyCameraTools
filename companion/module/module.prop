@@ -1,6 +1,6 @@
 id=galaxy_camera_tools_skip_tele_3x
-name=Galaxy Camera Tools - S26 Ultra 3x Skip + Macro Mode HAL Companion
-version=v0.2.49
-versionCode=7
+name=Galaxy Camera Tools - 3x Skip + Macro Mode HAL Companion
+version=v0.2.52
+versionCode=8
 author=ryuya-dev
-description=Enables 3x telephoto skipping and Macro Mode on Galaxy S26 Ultra. Macro Mode uses only the 0.6x ultra-wide lens, with laser autofocus and up to 15x zoom. Both features can be disabled to restore stock behavior.
+description=Enables 3x telephoto skipping and ultra-wide Macro Mode on compatible CamX camera systems. Both HAL libraries must pass validation. Reboot after installing or updating.

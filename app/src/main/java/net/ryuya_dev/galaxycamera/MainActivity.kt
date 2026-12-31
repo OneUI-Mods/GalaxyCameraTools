@@ -144,7 +144,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun addCameraSettings() {
         val camera = tabs!!.page(R.string.tab_camera)
-        if (UltraTeleDeviceSupport.isSupported(this)) {
+        val support = UltraTeleDeviceSupport.detect(this)
+        if (support.skipTele) {
             addCompanionCard(camera)
         }
         addShutterSoundSetting(camera)
@@ -169,13 +170,15 @@ class MainActivity : AppCompatActivity() {
             R.string.lens_motion_title,
             R.string.lens_motion_summary,
         )
-        if (UltraTeleDeviceSupport.isSupported(this)) {
+        if (support.skipTele) {
             toggle(
                 camera,
                 ConfigProvider.SKIP_TELE_3X,
                 R.string.skip_tele_3x_title,
                 R.string.skip_tele_3x_summary,
             )
+        }
+        if (support.macro) {
             toggle(camera, ConfigProvider.MACRO_MODE, R.string.macro_mode_title, R.string.macro_mode_summary)
         }
         section(camera, R.string.video_section)

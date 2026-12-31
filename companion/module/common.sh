@@ -8,10 +8,9 @@ log=/data/adb/galaxy_camera_tools_tele3x.log
 prop=debug.galaxycameratools.tele3x_hal
 
 supported_device() {
-    [ "$(getprop ro.product.device)" = m3q ] && return 0
-    [ "$(getprop ro.product.vendor.device)" = m3q ] && return 0
-    case "$(getprop ro.product.model)" in SM-S948*) return 0 ;; esac
-    return 1
+    # 純正・適用済みのどちらでも、両方の役割と初期化方式が一致することを確認する。
+    [ -f "$sat" ] && [ -f "$mcx" ] && [ -x "$patcher" ] &&
+        "$patcher" --check-pair "$sat" "$mcx"
 }
 
 vendor_build_id() {
@@ -55,7 +54,7 @@ saved_hash() {
 
 # 片方が先にマウント済みでも、ファイルごとに純正ハッシュを区別して引き継ぐ。
 prepare_pair() {
-    local previous mode build old_build stock target hash old_hash output
+    local previous mode build old_build stock target hash old_hash output sat_output mcx_output
     previous=$1
     mode=$2
     build=$(vendor_build_id)
@@ -84,7 +83,8 @@ prepare_pair() {
             if [ -n "$old_hash" ] && [ "$old_hash" != "$hash" ]; then
                 printf '%s  %s\n' "$old_hash" "$stock" >> "$stage/stock.sha256" || return 1
             fi
-            if [ "$mode" = boot ] && cmp -s "$stock" "$target"; then
+            if [ "$mode" = boot ] && cmp -s "$stock" "$target" &&
+               "$patcher" --verify-only "$target" >/dev/null 2>&1; then
                 continue
             fi
         else
@@ -94,8 +94,14 @@ prepare_pair() {
                 continue
             fi
         fi
-        "$patcher" "$stock" "$output" && "$patcher" --verify-only "$output" || return 1
+        "$patcher" "$stock" "$output" || return 1
     done
+    # 再利用したファイルも含め、置換前に現行版の組を検証する。
+    sat_output="$stage/${sat##*/}"
+    mcx_output="$stage/${mcx##*/}"
+    [ -f "$sat_output" ] || sat_output="$MODDIR/system$sat"
+    [ -f "$mcx_output" ] || mcx_output="$MODDIR/system$mcx"
+    "$patcher" --verify-pair "$sat_output" "$mcx_output" || return 1
     # 両方の準備が終わるまでマウント対象を置換しない。
     for stock in "$sat" "$mcx"; do
         output="$stage/${stock##*/}"

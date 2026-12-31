@@ -31,7 +31,7 @@ void words(Bytes &data, size_t offset, std::initializer_list<Word> list) {
 void stockCode(Bytes &data, bool sat, size_t at) {
   if (sat) {
     words(data, at - 0x80, {0x94000000u + Word((entry - (at - 0x80)) / 4), 0xb940d000});
-    // m3q の 50MP 分岐では x27 を使い、合流点では全経路で [sp, #0xb0] から x24 に this を復元する。
+    // 50MP 分岐では x27 を使い、合流点では全経路で [sp, #0xb0] から x24 に this を復元する。
     words(data, at - 28, {0x52800036, 0xb900a376, 0xb903f7f6, 0xb90407f6, 0xb90417f6,
                            0x5280002c, 0xb9041fec, 0xf9405bf8});
     return;
@@ -211,7 +211,66 @@ std::string rejects(Bytes data, bool verifyOnly = false, bool identify = false) 
   throw std::runtime_error("不正な入力を受理しました");
 }
 
-void testM3qMcx() {
+// 外部のファームウェアがない環境でもペアの役割・再検証・読み取り専用性を確認する。
+void testPair(const std::string &dir) {
+  const auto sat = dir + "/sat", mcx = dir + "/mcx";
+  auto write = [](const std::string &path, const Bytes &data) {
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char *>(data.data()), data.size());
+    assert(file);
+  };
+  auto check = [](const char *option, const std::string &first, const std::string &second) {
+    const char *args[] = {"patch_camera_hal", option, first.c_str(), second.c_str()};
+    return run(4, args);
+  };
+  auto a = emptyElf(), b = emptyElf();
+  stockCode(a, true, hook);
+  stockCode(b, false, hook);
+  write(sat, a);
+  write(mcx, b);
+  assert(check("--check-pair", sat, mcx) == 0);
+  assert(check("--verify-pair", sat, mcx) == 1);
+  assert(check("--check-pair", mcx, sat) == 1);
+  assert(check("--check-pair", sat, sat) == 1);
+  assert(readFile(sat.c_str()) == a && readFile(mcx.c_str()) == b);
+  process(a, false);
+  write(sat, a);
+  assert(check("--check-pair", sat, mcx) == 0);
+  assert(check("--verify-pair", sat, mcx) == 1);
+  process(b, false);
+  write(mcx, b);
+  assert(check("--verify-pair", sat, mcx) == 0);
+  b[cave + 20] ^= 1;
+  write(mcx, b);
+  assert(check("--check-pair", sat, mcx) == 1);
+  std::filesystem::remove(sat);
+  std::filesystem::remove(mcx);
+}
+
+void testDirectSat() {
+  auto data = emptyElf();
+  words(data, hook - 0x80, {bl(hook - 0x80, entry), 0xb940d000});
+  words(data, hook - 44, {0x34000136, 0xf9400281, 0xeb02003f, 0x54000461, 0x52800036,
+                          0xb900a396, 0xb903e7f6, 0xb903f7f6, 0xb90407f6, 0x5280002c,
+                          0xb9040fec, 0xb940b38a, 0x340000aa, 0x52800024, 0xb9009b9f,
+                          0xb90497e4, 0xb900d7e4, 0x34000055, 0xb9009b9f, 0xf9400281, 0xeb02003f});
+  auto patched = data;
+  assert(process(patched, false).layout == Layout::DirectObject);
+  process(patched, true);
+  // x2 の退避復元、x28 経由の書き込み、復帰直前の元命令を検証する。
+  assert(word(patched, cave) == 0xa9bf7be2 && word(patched, cave + 12) == 0xa8c17be2);
+  assert(word(patched, cave + 36) == 0xb900a381 && word(patched, cave + 52) == word(data, hook));
+  for (int offset : {-44, -36, -24, -20, -16, -12, -4, 0, 4, 36}) {
+    auto bad = data;
+    put(bad, hook + offset, 0xd503201fu);
+    rejects(bad);
+  }
+  // 同じ配置の候補が 2 個あっても先頭を選ばない。
+  std::copy_n(data.begin() + hook - 44, 84, data.begin() + hook + 0x100 - 44);
+  rejects(data);
+}
+
+void testUpstreamMcx() {
   auto stock = emptyElf();
   // 0x63a30 を基準に、0x636b0 からの 50MP 分岐と閾値設定の位置を再現する。
   constexpr size_t block = hook - 0x380;
@@ -536,7 +595,9 @@ int main() {
   assert(mkdtemp(path.data()));
   test(true, path);
   test(false, path);
-  testM3qMcx();
+  testUpstreamMcx();
+  testPair(path);
+  testDirectSat();
   assert(std::filesystem::is_empty(path));
   std::filesystem::remove(path);
   std::puts("SAT・MCX の CLI、命令、分岐、冪等性、異常系の全検証に成功しました");

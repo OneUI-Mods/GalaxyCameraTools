@@ -42,15 +42,17 @@ class AssistantUiContractTest {
         for (supported in listOf(true, false)) {
             for (group in AssistantUi17.visibleGroups(supported)) {
                 val itemCount = group.switches.size + (if (group.showApplyHint) 1 else 0)
-                assertTrue("${group.key}（Ultra 対応=$supported）の表示項目数は $itemCount 件", itemCount >= 2)
+                assertTrue("${group.key}（望遠対応=$supported）の表示項目数は $itemCount 件", itemCount >= 2)
             }
         }
     }
 
     @Test
-    fun onlyDualTelephotoDevicesShowTheCompanionSwitches() {
+    fun companionSwitchesRequireTheirRespectiveLenses() {
         val supported = AssistantUi17.visibleGroups(true)
         assertEquals(expectedKeys, supported.map { group -> group.switches.map { it.key } })
+        val teleOnly = AssistantUi17.visibleGroups(skipTele = true, macro = false)
+        assertEquals(expectedKeys.flatten() - ConfigProvider.MACRO_MODE, teleOnly.flatMap { it.switches }.map { it.key })
         val unsupported = AssistantUi17.visibleGroups(false)
         assertEquals(
             supported.map { group ->

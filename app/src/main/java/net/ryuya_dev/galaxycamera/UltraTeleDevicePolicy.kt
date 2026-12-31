@@ -1,25 +1,33 @@
 package net.ryuya_dev.galaxycamera
 
-import java.util.Locale
-
-/** 専用のカメラ HAL を搭載する Galaxy S26 Ultra だけを対象とする。 */
+/** 同じ背面論理カメラで切り替えられる物理レンズだけを組み合わせる。 */
 internal object UltraTeleDevicePolicy {
-    private val s26UltraModel = Regex("^SM-S948[A-Z0-9]*$")
+    enum class Support(val skipTele: Boolean, val macro: Boolean) {
+        NONE(false, false),
+        TELE(true, false),
+        TELE_AND_MACRO(true, true),
+    }
 
-    fun isSamsungBrand(manufacturer: String?, brand: String?): Boolean =
-        manufacturer.equals("samsung", ignoreCase = true) || brand.equals("samsung", ignoreCase = true)
+    data class RearCamera(val ratio: Float?, val physicalIds: Set<String>)
 
-    fun isSupportedDevice(
-        manufacturer: String?,
-        brand: String?,
-        model: String?,
-        device: String?,
-        vendorDevice: String? = null,
-    ): Boolean {
-        if (!isSamsungBrand(manufacturer, brand)) return false
-        // 国内キャリア独自の型番は端末コードで判定する。
-        return device?.trim().equals("m3q", ignoreCase = true) ||
-            vendorDevice?.trim().equals("m3q", ignoreCase = true) ||
-            s26UltraModel.matches(model.orEmpty().trim().uppercase(Locale.ROOT))
+    fun detect(cameraIds: Array<out String>, readRear: (String) -> RearCamera?): Support {
+        fun read(id: String) = runCatching { readRear(id) }.getOrNull()
+        var support = Support.NONE
+        for (id in cameraIds) {
+            val logical = read(id) ?: continue
+            if (logical.physicalIds.size < 2) continue
+            val reference = logical.ratio?.takeIf { it.isFinite() && it > 0f } ?: continue
+            val zooms = logical.physicalIds.mapNotNull { physicalId ->
+                if (physicalId == id) return@mapNotNull null
+                val lens = read(physicalId) ?: return@mapNotNull null
+                if (lens.physicalIds.isNotEmpty()) return@mapNotNull null
+                lens.ratio?.div(reference)?.takeIf { it.isFinite() && it > 0f }
+            }
+            // 広角の実在も確認し、超広角と広角の間隔を望遠と誤認しない。
+            if (zooms.none { it in 0.85f..1.2f } || zooms.none { it in ActiveLensClassifier.tele3xRange }) continue
+            if (zooms.any { it in 0.45f..<0.85f }) return Support.TELE_AND_MACRO
+            support = Support.TELE
+        }
+        return support
     }
 }

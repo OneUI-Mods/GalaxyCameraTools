@@ -17,6 +17,8 @@ internal sealed interface LensBadge {
 }
 
 internal object ActiveLensClassifier {
+    val tele3xRange = 2.4f..3.8f
+
     fun classify(
         lensFacing: Int?,
         focalRatio: Float?,
@@ -32,7 +34,7 @@ internal object ActiveLensClassifier {
                 focalLengthMm?.takeIf { it.isFinite() && it > 0f }?.let(LensBadge::FocalLength)
             ratio < 0.85f -> LensBadge.UltraWide
             ratio <= 1.7f -> LensBadge.Wide
-            ratio < 4.3f -> LensBadge.Tele(if (ratio in 2.4f..3.8f) 3 else ratio.roundToInt())
+            ratio < 4.3f -> LensBadge.Tele(if (ratio in tele3xRange) 3 else ratio.roundToInt())
             ratio <= 6.5f -> LensBadge.SuperTele(5)
             ratio in 8f..12f -> LensBadge.SuperTele(10)
             else -> LensBadge.SuperTele(ratio.roundToInt())

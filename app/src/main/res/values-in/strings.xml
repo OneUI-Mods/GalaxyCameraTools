@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistant dan aplikasi ini berbagi sakelar yang sama. Setelah mengubah pengaturan Kamera, hentikan paksa Kamera lalu buka kembali untuk menyegarkan opsi perekaman. Selesaikan perekaman atau pengambilan gambar terlebih dahulu.</string>
   <string name="setup_title">Pengaturan modul</string>
   <string name="setup_summary">Aktifkan modul ini di Vector untuk Kamera, Samsung Capture, Camera Assistant, dan Expert RAW. Tambahkan SystemUI untuk senter Panel Cepat. Untuk lensa Camera2 tambahan, pilih juga setiap aplikasi kamera yang digunakan. Hentikan paksa dan buka kembali aplikasi terkait setelah memasang atau memperbarui. Muat ulang SystemUI setelah aktivasi pertama atau pembaruan modul.</string>
-  <string name="support_summary">Di Android 17, fitur tersedia saat kelas, metode, dan bidang Samsung terkait cocok. Galaxy S26 Ultra telah diuji dengan Kamera 17.0.00.43, Camera Assistant 5.0.00.7, dan Expert RAW 6.0.02.8. Memerlukan framework kompatibel API 102.</string>
+  <string name="support_summary">Di Android 17, fitur tersedia saat kelas, metode, dan bidang Samsung terkait cocok. Lewati 3x dan Makro memerlukan empat kamera belakang dengan dua lensa telefoto serta modul pendamping CamX yang kompatibel. Memerlukan framework kompatibel API 102.</string>
   <string name="support_camera_startup">Di Android 15 dan 16, build Samsung Camera yang kompatibel dapat melewati pendaftaran broadcast receiver kosong saat mulai. Opsi foto dan video memerlukan Android 17.</string>
   <string name="setup_camera_startup">Aktifkan Galaxy Camera Tools di Vector dengan dukungan API 102. Tambahkan Samsung Camera dan Samsung Capture ke cakupan, lalu buka kembali Kamera untuk menerapkan optimasi mulai.</string>
   <string name="status_title">Status modul</string>
@@ -49,7 +49,7 @@
   <string name="lens_motion_title">Peralihan lensa mulus</string>
   <string name="lens_motion_summary">Di mode Foto dan Video, zoom mengikuti kurva logaritmik yang sinkron dengan layar untuk peralihan lensa yang lebih mulus. Mendukung Super Stabil dan kunci horizon.</string>
   <string name="skip_tele_3x_title">Jangan gunakan lensa telefoto 3x</string>
-  <string name="skip_tele_3x_summary">Di Galaxy S26 Ultra, gunakan potongan dari kamera lebar pada 3x dan tetap sediakan lensa 5x. Pasang modul pendamping di bagian atas lalu mulai ulang perangkat.</string>
+  <string name="skip_tele_3x_summary">Gunakan potongan kamera lebar pada 3x. Pasang modul pendamping CamX yang kompatibel lalu mulai ulang perangkat.</string>
   <string name="macro_mode_title">Mode Makro</string>
   <string name="macro_mode_summary">Menambahkan Makro ke kamera belakang. Hanya menggunakan lensa ultra-lebar 0,6x dengan fokus otomatis laser dan zoom hingga 15x. Pasang atau perbarui modul pendamping di bagian atas layar ini, lalu mulai ulang perangkat Anda.</string>
   <string name="assistant_macro_mode_summary">Ambil foto jarak dekat dengan fokus otomatis laser dan zoom hingga 15x hanya dengan lensa ultra-lebar 0,6x. Memerlukan modul pendamping Galaxy Camera Tools terbaru.</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">Turunkan resolusi pratinjau untuk mengurangi beban.</string>
   <string name="assistant_lens_indicator_summary">Tampilkan lensa aktif di atas pratinjau.</string>
   <string name="assistant_lens_motion_summary">Haluskan transisi zoom pada Foto dan Video.</string>
-  <string name="assistant_skip_tele_3x_summary">Gunakan potongan kamera lebar pada 3x. Memerlukan Galaxy S26 Ultra dan modul pendamping Galaxy Camera Tools.</string>
+  <string name="assistant_skip_tele_3x_summary">Gunakan potongan kamera lebar pada 3x. Memerlukan modul pendamping CamX yang kompatibel.</string>
   <string name="assistant_raw_summary">Zoom dan pudar antar pratinjau lensa.</string>
   <string name="assistant_video_summary">Tambahkan 120 fps ke resolusi video belakang yang didukung.</string>
   <string name="assistant_light_summary">Aktifkan lampu kilat dan lampu video pada lensa ultra-lebar.</string>

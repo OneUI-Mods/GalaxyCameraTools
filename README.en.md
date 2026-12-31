@@ -23,8 +23,8 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 | Lighter photo preview | Lower the preview resolution for supported rear-camera photos while preserving saved photo resolution |
 | Show active lens | Identify the physical lens in use at the top of the preview with a label that matches the stock camera UI. The label works in portrait and switches to a shorter format in landscape |
 | Samsung Camera lens switching | Zoom smoothly in the live preview in Photo and Video modes, including Super Steady and horizon lock |
-| Never use 3x telephoto lens | **Galaxy S26 Ultra (`m3q` / `SM-S948*`) only.** Requires the HAL companion module for KernelSU, APatch, or Magisk. The app supports installation and automatic updates. At 3×, the camera uses a crop from the wide lens. The 5× lens remains available. With the switch off, HAL behavior is 100% stock |
-| Macro mode | **Galaxy S26 Ultra (`m3q` / `SM-S948*`) only.** Adds a native Macro mode to Samsung Camera (requires HAL companion v0.2.45 or later). Starts on the 0.6× ultrawide lens, keeps laser autofocus active, and zooms up to 15× exclusively on the ultrawide lens with 0.6 / 1 / 2 / 3 / 5 / 10 / 15× shortcuts |
+| Never use 3x telephoto lens | Requires the HAL companion module for KernelSU, APatch, or Magisk. The app supports installation and automatic updates. At 3×, the camera uses a crop from the wide lens. The 5× lens remains available. With the switch off, HAL behavior is 100% stock |
+| Macro mode | Adds a native Macro mode to Samsung Camera (requires HAL companion v0.2.45 or later). Starts on the 0.6× ultrawide lens, keeps laser autofocus active, and zooms up to 15× exclusively on the ultrawide lens with 0.6 / 1 / 2 / 3 / 5 / 10 / 15× shortcuts |
 | 120 fps in normal video | Add supported rear-camera FHD and UHD recording options to normal Video mode |
 | Ultrawide light | Use the stock flash and video light with the rear ultrawide lens |
 | Focus lock during flash | Hold the pre-flash focus position and restore autofocus after capture or cancellation |
@@ -48,9 +48,11 @@ You need a 64-bit ARM (`arm64-v8a`) Galaxy device, Android 15 (API 35) or later,
 | Quick Panel torch | Samsung Camera and SystemUI |
 | Additional lenses in third-party apps | Add each camera app you intend to use |
 
-### Use 3× telephoto skip and Macro mode on Galaxy S26 Ultra
+### Use 3× telephoto skip and Macro mode
 
-1. At the top of the **Camera** tab in Galaxy Camera Tools, find the **S26 Ultra HAL companion module** card, tap **Install companion** (or **Update**), and grant root access. You can also install the standalone ZIP through KernelSU, APatch, or Magisk.
+Settings appear when Camera2 reports wide and approximately 3× telephoto lenses on the same rear camera. Macro also requires an ultrawide lens. Installation and startup check both CamX libraries (SAT and MCX). Current patches target four cameras with two telephoto lenses. Unsupported HALs keep stock behavior.
+
+1. At the top of the **Camera** tab in Galaxy Camera Tools, find the **HAL companion module** card, tap **Install companion** (or **Update**), and grant root access. You can also install the standalone ZIP through KernelSU, APatch, or Magisk.
 2. Perform a **normal device restart** after the first installation and after each companion update. Once the module is active, it also supports soft reboots.
 3. When the card shows **Active**, turn on **Never use 3x telephoto lens** or **Macro mode** and reopen Samsung Camera.
 

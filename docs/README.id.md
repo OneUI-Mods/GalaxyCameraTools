@@ -23,8 +23,8 @@ Memerlukan perangkat Galaxy ARM 64-bit (`arm64-v8a`), Android 15 (API 35) atau l
 | Pratinjau foto lebih ringan | Menurunkan resolusi pratinjau foto kamera belakang yang didukung tanpa mengubah resolusi foto yang disimpan |
 | Tampilkan lensa aktif | Menampilkan lensa fisik yang sedang digunakan di bagian atas pratinjau dengan gaya serasi UI bawaan dalam mode potret dan lanskap |
 | Perpindahan lensa mulus | Zoom logaritmik halus secara langsung di mode Foto dan Video, mendukung Super Steady dan kunci horizon |
-| Jangan pernah gunakan telefoto 3× | **Khusus Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Memerlukan modul pendamping HAL untuk KernelSU / APatch / Magisk (instalasi dan pembaruan otomatis dari aplikasi). Pada 3× memakai crop dari lensa utama; lensa 5× tetap tersedia. Jika mati, perilaku HAL 100% bawaan |
-| Mode Makro | **Khusus Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Menambahkan mode Makro bawaan ke Samsung Camera (memerlukan pendamping HAL v0.2.45 atau lebih baru), terkunci di ultrawide 0.6× dengan laser AF dan zoom hingga 15× beserta pintasan 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
+| Jangan pernah gunakan telefoto 3× | Memerlukan modul pendamping HAL untuk KernelSU / APatch / Magisk (instalasi dan pembaruan otomatis dari aplikasi). Pada 3× memakai crop dari lensa utama; lensa 5× tetap tersedia. Jika mati, perilaku HAL 100% bawaan |
+| Mode Makro | Menambahkan mode Makro bawaan ke Samsung Camera (memerlukan pendamping HAL v0.2.45 atau lebih baru), terkunci di ultrawide 0.6× dengan laser AF dan zoom hingga 15× beserta pintasan 0.6 / 1 / 2 / 3 / 5 / 10 / 15× |
 | 120 fps di video normal | Menambahkan opsi perekaman belakang FHD dan UHD 120 fps yang didukung ke mode Video normal |
 | Lampu ultrawide | Menggunakan flash dan lampu video bawaan pada lensa ultrawide belakang |
 | Kunci fokus saat flash | Mempertahankan fokus sebelum kilat menyala lalu mengembalikan AF setelah pemotretan atau pembatalan |
@@ -48,9 +48,11 @@ Memerlukan perangkat Galaxy ARM 64-bit (`arm64-v8a`), Android 15 (API 35) atau l
 | Senter Panel Cepat | Samsung Camera dan SystemUI |
 | Lensa tambahan di aplikasi pihak ketiga | Tambahkan masing-masing aplikasi kamera |
 
-### Menggunakan Lewati Telefoto 3× dan Mode Makro di Galaxy S26 Ultra
+### Menggunakan Lewati Telefoto 3× dan Mode Makro
 
-1. Di bagian atas tab **Kamera**, ketuk pasang (atau perbarui) pada kartu **modul pendamping HAL S26 Ultra** dan berikan akses root. File ZIP mandiri juga dapat dipasang melalui KernelSU, APatch, atau Magisk.
+Pengaturan muncul jika Camera2 mendeteksi lensa lebar dan telefoto sekitar 3× pada kamera belakang yang sama. Makro juga memerlukan lensa ultralebar. Pustaka CamX SAT dan MCX diperiksa saat pemasangan dan saat perangkat dinyalakan. Patch saat ini memerlukan empat kamera dengan dua lensa telefoto. HAL yang tidak kompatibel tetap berfungsi seperti semula.
+
+1. Di bagian atas tab **Kamera**, ketuk pasang (atau perbarui) pada kartu **modul pendamping HAL** dan berikan akses root. File ZIP mandiri juga dapat dipasang melalui KernelSU, APatch, atau Magisk.
 2. Lakukan **mulai ulang perangkat normal** setelah pemasangan pertama dan setiap pembaruan pendamping. Setelah aktif, soft reboot juga didukung.
 3. Saat kartu berstatus aktif, nyalakan **Jangan pernah gunakan telefoto 3×** atau **Mode Makro** lalu buka kembali Samsung Camera.
 

@@ -28,7 +28,6 @@ internal class MacroMode17(private val rt: HostRuntime) {
 
     fun install(): Boolean {
         runCatching {
-            if (!UltraTeleDeviceSupport.isSupported(rt.context)) return false
             val version = rt.context.packageManager.getPackageInfo(ConfigProvider.CAMERA, 0).versionName
             val symbols = CameraDexResolvers.resolveMacroMode(reviewed = version == "17.0.00.43")
                 ?: return false

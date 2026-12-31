@@ -109,7 +109,8 @@ class AssistantUi17(runtime: HostRuntime) {
             false,
             rt.loader,
         ).getConstructor(Context::class.java, AttributeSet::class.java)
-        for (section in visibleGroups(UltraTeleDeviceSupport.isSupported(host))) {
+        val support = UltraTeleDeviceSupport.detect(host)
+        for (section in visibleGroups(support.skipTele, support.macro)) {
             val group = category!!.getConstructor(Context::class.java).newInstance(host)
             // 純正の a1.l() は未知のキーを持つカテゴリの見出しを消すため、キーは null のままにする。
             call(group, "setTitle", CharSequence::class.java, strings.getText(section.titleRes))
@@ -250,10 +251,11 @@ class AssistantUi17(runtime: HostRuntime) {
             ),
         )
 
-        internal fun visibleGroups(ultraTeleSupported: Boolean): List<GroupSpec> =
-            if (ultraTeleSupported) groups else groups.map { group ->
+        internal fun visibleGroups(skipTele: Boolean, macro: Boolean = skipTele): List<GroupSpec> =
+            if (skipTele && macro) groups else groups.map { group ->
                 group.copy(switches = group.switches.filterNot {
-                    it.key == ConfigProvider.SKIP_TELE_3X || it.key == ConfigProvider.MACRO_MODE
+                    (!skipTele && it.key == ConfigProvider.SKIP_TELE_3X) ||
+                        (!macro && it.key == ConfigProvider.MACRO_MODE)
                 })
             }
 

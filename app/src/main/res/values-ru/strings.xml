@@ -28,7 +28,7 @@
   <string name="apply_hint">Camera Assistant и это приложение используют общие переключатели. После изменения настроек камеры принудительно остановите «Камеру» и откройте её снова, чтобы обновить варианты записи. Сначала завершите запись или съёмку.</string>
   <string name="setup_title">Настройка модуля</string>
   <string name="setup_summary">Включите этот модуль в Vector для Камеры, Samsung Capture, Camera Assistant и Expert RAW. Добавьте SystemUI для фонарика из панели быстрого доступа. Для дополнительных объективов Camera2 выберите также каждое используемое приложение камеры. После установки или обновления принудительно остановите и снова откройте затронутые приложения. После первого включения SystemUI или обновления модуля перезагрузите SystemUI.</string>
-  <string name="support_summary">В Android 17 функции доступны при совпадении соответствующих классов, методов и полей Samsung. Galaxy S26 Ultra протестирован с Камерой 17.0.00.43, Camera Assistant 5.0.00.7 и Expert RAW 6.0.02.8. Требуется фреймворк с поддержкой API 102.</string>
+  <string name="support_summary">В Android 17 функции доступны при совпадении соответствующих классов, методов и полей Samsung. Для пропуска 3x и макрорежима нужны четыре задние камеры с двумя телеобъективами и совместимый модуль-компаньон CamX. Требуется фреймворк с поддержкой API 102.</string>
   <string name="support_camera_startup">В Android 15 и 16 совместимые сборки Samsung Camera могут пропускать регистрацию пустых широковещательных приёмников при запуске. Параметры фото и видео требуют Android 17.</string>
   <string name="setup_camera_startup">Включите Galaxy Camera Tools в Vector с поддержкой API 102. Добавьте Samsung Camera и Samsung Capture в область действия, затем снова откройте Камеру, чтобы применить оптимизацию запуска.</string>
   <string name="status_title">Статус модуля</string>
@@ -49,7 +49,7 @@
   <string name="lens_motion_title">Плавное переключение объективов</string>
   <string name="lens_motion_summary">В режимах «Фото» и «Видео» масштабирование следует логарифмической кривой синхронно с экраном для более плавной смены объективов. Поддерживаются Суперстабилизация и блокировка горизонта.</string>
   <string name="skip_tele_3x_title">Не использовать телеобъектив 3x</string>
-  <string name="skip_tele_3x_summary">На Galaxy S26 Ultra использует кроп с широкоугольной камеры на 3x и сохраняет доступ к объективу 5x. Установите модуль-компаньон вверху экрана и перезагрузите устройство.</string>
+  <string name="skip_tele_3x_summary">При 3x используется кроп с широкоугольной камеры. Установите совместимый модуль-компаньон CamX и перезагрузите устройство.</string>
   <string name="macro_mode_title">Режим макро</string>
   <string name="macro_mode_summary">Добавляет «Макро» в основную камеру. Используется только сверхширокоугольный объектив 0.6x с лазерным автофокусом и зумом до 15x. Установите или обновите модуль-компаньон вверху этого экрана и перезагрузите устройство.</string>
   <string name="assistant_macro_mode_summary">Съёмка крупным планом с лазерным автофокусом и зумом до 15x только через сверхширокоугольный объектив 0.6x. Требуется последняя версия модуля-компаньона Galaxy Camera Tools.</string>
@@ -102,7 +102,7 @@
   <string name="assistant_light_preview_summary">Снизить разрешение предпросмотра для уменьшения нагрузки.</string>
   <string name="assistant_lens_indicator_summary">Показывать активный объектив над предпросмотром.</string>
   <string name="assistant_lens_motion_summary">Сгладить переходы зума в режимах «Фото» и «Видео».</string>
-  <string name="assistant_skip_tele_3x_summary">Использовать кроп с широкоугольной камеры на 3x. Требуются Galaxy S26 Ultra и модуль-компаньон Galaxy Camera Tools.</string>
+  <string name="assistant_skip_tele_3x_summary">При 3x используется кроп с широкоугольной камеры. Требуется совместимый модуль-компаньон CamX.</string>
   <string name="assistant_raw_summary">Масштабирование и плавное затухание между предпросмотрами объективов.</string>
   <string name="assistant_video_summary">Добавить 120 fps для поддерживаемых разрешений основного видео.</string>
   <string name="assistant_light_summary">Включить вспышку и видеоподсветку со сверхширокоугольным объективом.</string>

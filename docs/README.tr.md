@@ -23,8 +23,8 @@ En güncel imzalı sürüm APK’larına [OneUI Mods Manager](https://github.com
 | Daha hafif fotoğraf önizlemesi | Kaydedilen fotoğraf çözünürlüğünü koruyarak desteklenen arka kamera fotoğraf önizleme çözünürlüğünü düşürür |
 | Etkin lensi göster | Önizlemenin üst kısmında kullanılan fiziksel lensi stok arayüzle uyumlu şekilde dikey ve yatay modlarda gösterir |
 | Samsung Kamera lens geçişi | Fotoğraf ve Video modlarında Süper Sabit ve ufuk kilidi dâhil canlı önizlemede akıcı logaritmik yakınlaştırma yapar |
-| 3× telefoto lensi hiç kullanma | **Yalnızca Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. KernelSU / APatch / Magisk için HAL yardımcı modülü gerekir (uygulama içi kurulum ve otomatik güncelleme desteklenir). 3×’te geniş açı kırpma kullanılır, 5× kullanılabilir kalır. Kapalıyken HAL davranışı %100 stoktur |
-| Makro modu | **Yalnızca Galaxy S26 Ultra (`m3q` / `SM-S948*`)**. Samsung Kamera’ya yerleşik Makro modu ekler (HAL yardımcı modülü v0.2.45+ gerekir). 0.6× ultra geniş lense sabitlenir, lazer AF’yi korur ve 0.6 / 1 / 2 / 3 / 5 / 10 / 15× kısayollarıyla 15×’e kadar yakınlaştırır |
+| 3× telefoto lensi hiç kullanma | KernelSU / APatch / Magisk için HAL yardımcı modülü gerekir (uygulama içi kurulum ve otomatik güncelleme desteklenir). 3×’te geniş açı kırpma kullanılır, 5× kullanılabilir kalır. Kapalıyken HAL davranışı %100 stoktur |
+| Makro modu | Samsung Kamera’ya yerleşik Makro modu ekler (HAL yardımcı modülü v0.2.45+ gerekir). 0.6× ultra geniş lense sabitlenir, lazer AF’yi korur ve 0.6 / 1 / 2 / 3 / 5 / 10 / 15× kısayollarıyla 15×’e kadar yakınlaştırır |
 | Normal videoda 120 fps | Desteklenen arka FHD ve UHD 120 fps kayıt seçeneklerini normal Video moduna ekler |
 | Ultra geniş ışık | Arka ultra geniş lenste stok flaş ve video ışığını kullanır |
 | Flaş sırasında odak kilidi | Flaş öncesi odak konumunu korur, çekim veya iptal sonrası AF’ye döner |
@@ -48,9 +48,11 @@ En güncel imzalı sürüm APK’larına [OneUI Mods Manager](https://github.com
 | Hızlı Panel el feneri | Samsung Kamera ve SystemUI |
 | Üçüncü parti uygulamalarda ek lensler | Kullanmak istediğiniz her kamera uygulamasını ekleyin |
 
-### Galaxy S26 Ultra’da 3× Atlama ve Makro Modunu Kullanma
+### 3× Atlama ve Makro Modunu Kullanma
 
-1. **Kamera** sekmesinin en üstündeki **S26 Ultra HAL yardımcı modülü** kartından kurulumu (veya güncellemeyi) başlatın ve root izni verin. Bağımsız ZIP dosyasını KernelSU / APatch / Magisk üzerinden de kurabilirsiniz.
+Camera2 aynı arka kamerada geniş açı ve yaklaşık 3× telefoto lens algıladığında ayarlar görünür. Makro ayrıca ultra geniş açı lens gerektirir. Kurulumda ve açılışta CamX SAT ve MCX kitaplıkları doğrulanır. Mevcut yamalar iki telefoto lensli dört kamera için tasarlanmıştır. Uyumsuz HAL özgün davranışını korur.
+
+1. **Kamera** sekmesinin en üstündeki **HAL yardımcı modülü** kartından kurulumu (veya güncellemeyi) başlatın ve root izni verin. Bağımsız ZIP dosyasını KernelSU / APatch / Magisk üzerinden de kurabilirsiniz.
 2. İlk kurulum ve her yardımcı modül güncellemesinden sonra cihazı **normal olarak yeniden başlatın**. Etkinleştikten sonra yumuşak yeniden başlatma da desteklenir.
 3. Kart etkin durumunu gösterdiğinde **3× telefoto lensi hiç kullanma** veya **Makro modu** seçeneğini açın ve Samsung Kamera’yı yeniden başlatın.
 
